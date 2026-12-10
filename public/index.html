@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="token" content="TOKEN_VALUE" />
+    <meta name="theme-color" content="#182624" />
+    <title>Worktree Map</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="rail">
+        <div class="brand">
+          <img src="/favicon.svg" alt="" /><span>Worktree Map</span>
+        </div>
+        <div class="railcap">WORKSPACE</div>
+        <button id="projectButton" class="project">
+          <i data-icon="repo"></i><span id="projectName">Open project</span
+          ><i data-icon="chevron"></i>
+        </button>
+        <nav aria-label="Workspace views">
+          <button data-view="map" class="active">
+            <i data-icon="branch"></i>Branch map</button
+          ><button data-view="stashes">
+            <i data-icon="stack"></i>Stashes<span
+              id="stashCount"
+              class="navcount"
+            ></span>
+          </button>
+        </nav>
+        <div class="railbottom">
+          <button data-action="settings">
+            <i data-icon="settings"></i>Project settings
+          </button>
+          <div class="local"><b></b> Local workspace</div>
+        </div>
+      </aside>
+      <main>
+        <header class="bar">
+          <div class="crumb">
+            <i data-icon="repo"></i><span id="crumb">Workspace</span
+            ><span class="slash">/</span
+            ><strong id="viewName">Branch map</strong>
+          </div>
+          <div class="bartools">
+            <span class="live" id="live">Connecting</span
+            ><button data-action="fetch" class="button">
+              <i data-icon="refresh"></i>Fetch
+            </button>
+          </div>
+        </header>
+        <div class="content">
+          <div id="notice" role="status" hidden></div>
+          <div class="heading">
+            <div>
+              <div class="eyebrow" id="sectionTitle">WORKSPACE OVERVIEW</div>
+              <h1 id="heading">Branch map</h1>
+            </div>
+            <label class="search"
+              ><i data-icon="search"></i
+              ><input
+                id="search"
+                type="search"
+                placeholder="Find a branch…"
+                aria-label="Find a branch or task"
+              /><kbd>/</kbd></label
+            >
+          </div>
+          <div id="summary"></div>
+          <section class="panel">
+            <div class="panelbar">
+              <span class="paneltitle"
+                ><i data-icon="branch" id="panelIcon"></i
+                ><strong id="panelTitle">Repository graph</strong></span
+              ><button data-action="settings" class="baseref" id="baseButton">
+                Comparison branch
+              </button>
+            </div>
+            <div id="surface"></div>
+          </section>
+          <div class="footnote" id="footnote"></div>
+        </div>
+      </main>
+    </div>
+    <dialog id="drawer" aria-labelledby="drawerType">
+      <div class="drawerhead">
+        <span class="eyebrow" id="drawerType">BRANCH DETAILS</span
+        ><button
+          class="iconbutton"
+          data-action="close"
+          aria-label="Close details"
+        >
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="drawerBody"></div>
+    </dialog>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div class="drawerhead">
+        <strong id="modalTitle"></strong
+        ><button
+          data-action="closeModal"
+          class="iconbutton"
+          aria-label="Close dialog"
+        >
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

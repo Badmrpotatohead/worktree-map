@@ -1,0 +1,62 @@
+# Worktree Map
+
+A local browser tool for seeing which Git work has reached your integration branch. Open a repository and follow its branch lanes to their task titles, worktree folders, outstanding commits, and local edits.
+
+![Exotherm branch map showing three branches outside origin/main](docs/branch-map.png)
+
+## Run it
+
+Install Node.js 22 or newer and Git with `git worktree list --porcelain -z` support. No npm packages or build step are required.
+
+```sh
+node server.mjs --demo --open
+node server.mjs --repo "/absolute/path/to/project" --open
+```
+
+The first command creates an example **Exotherm** project under your temporary directory with a local remote, seven real worktrees, and a stash. The second opens your own repository. Run either command on its own. Without `--open`, follow the loopback URL printed in the terminal. Stop the server with Ctrl+C. Use `--port 4100` for a bookmarkable address. On Windows a path such as `"C:\Projects\Exotherm"` is valid.
+
+## Read the map
+
+- The top line represents the comparison ref shown in the graph header. Choose that control to change the ref. The default prefers the default branch of origin, then familiar main or master refs. If there is no recognized default, select one in Project settings.
+- A solid lane shows outstanding commit history. Dashed leaders attach branch labels to revisions already reachable from the comparison tip. Positions are schematic. Select **Commits** in a branch inspector for individual commit IDs.
+- The amber label counts branch-only commits. Select the lane to see the count on the other side. In the example, Mechanical Health & Guard has **9 commits outside origin/main**, while origin/main has **18 commits outside the board branch**.
+- “Merged” means the comparison tip can reach the branch tip in Git history. A squash or cherry-pick can carry the same changes under different IDs. A revert can remove a feature after integration. Use the diff and history when investigating those cases.
+- A folder glyph identifies a checked-out worktree. Dirty files, conflicts, and operations have separate labels. The inspector shows staged and unstaged patches separately and lists untracked paths. Branches without a folder and detached worktrees remain visible.
+- Stashes are shared across the repository. Select one to see the changed paths in its saved snapshot.
+- Type **/** to search by title, ref, or folder. Use Tab and Enter to inspect a lane and Escape to return. If a selected branch changes while you inspect it, choose **Reload details** when ready.
+- Filesystem notifications and periodic reconciliation update the local map. **Fetch** explicitly updates the selected remote’s tracking refs. The footer shows repository-wide fetch freshness. Remote authentication uses the local Git configuration.
+
+## Task titles and launchers
+
+A launcher such as Orbit can start the same executable with `--repo` and optionally `--titles`. This version includes the launcher interface. Installing it in Orbit’s own UI is a separate integration.
+
+```sh
+node server.mjs --repo "/projects/Exotherm" --titles "/projects/task-titles.json" --open
+```
+
+You can also import this JSON under **Project settings → Agent task titles**. Supply the absolute path of the repository or one of its linked worktrees. Titles apply only to this repository. A separate clone with the same branch names has independent metadata.
+
+```json
+{
+  "repository": "/projects/Exotherm",
+  "titles": {
+    "refs/heads/board/health-guard": "Mechanical Health & Guard"
+  },
+  "worktrees": {
+    "/projects/Exotherm-camera": "Camera framing"
+  }
+}
+```
+
+A manual display title takes priority. When imported branch and folder titles disagree, the lane falls back to the Git name. Clear a manual title to restore the automatic label. The repo chooser, comparison ref and imported/manual labels are stored on this machine under `~/.worktree-map`. Set `WORKTREE_MAP_HOME` to use a different settings folder.
+
+## Development
+
+```sh
+npm test
+npm run demo
+```
+
+The tests generate isolated real repositories and exercise divergent histories, working-copy states, stashes and integration. The UI uses native browser controls and an SVG branch diagram. The server binds to IPv4 loopback, validates the request host and authorizes API requests with a per-process token. Use it with local repositories you trust. Git reads local configuration, and fetching uses your configured remote transport.
+
+The app does not merge, push, prune worktrees, or start agents.
