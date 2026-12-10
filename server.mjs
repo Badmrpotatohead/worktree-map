@@ -20,6 +20,7 @@ import {
   recentCommits,
   commitPatch,
 } from "./git.mjs";
+import { discover, projectName } from "./discovery.mjs";
 import { example } from "./fixture.mjs";
 
 const args = process.argv.slice(2);
@@ -29,7 +30,7 @@ function option(name) {
 }
 if (args.includes("--help")) {
   console.log(
-    "worktree-map [--repo PATH | --demo] [--titles JSON_FILE] [--port PORT] [--open]",
+    "worktree-map [--repo PATH | --demo] [--workspace DIRECTORY] [--titles JSON_FILE] [--port PORT] [--open]",
   );
   process.exit(0);
 }
@@ -113,16 +114,83 @@ async function importTitles(s, data) {
   };
   persist(s);
 }
+const selectionPath = path.join(configDir, "last-project.json");
+let lastReal = null;
+try {
+  lastReal = JSON.parse(readFileSync(selectionPath, "utf8"));
+} catch (e) {
+  if (e.code !== "ENOENT") throw e;
+}
+function remember(s) {
+  if (s.demo) return;
+  const record = { root: s.settings.root, common: s.common };
+  if (lastReal?.root === record.root && lastReal.common === record.common)
+    return;
+  mkdirSync(configDir, { recursive: true });
+  const tmp = selectionPath + "." + process.pid + ".tmp";
+  writeFileSync(tmp, JSON.stringify(record), { mode: 0o600 });
+  renameSync(tmp, selectionPath);
+  lastReal = record;
+}
+async function available() {
+  const known = Object.values(projects)
+    .map((p) => p.root)
+    .filter(Boolean);
+  let registered = "";
+  try {
+    registered = await git(
+      process.cwd(),
+      "config",
+      "--global",
+      "--path",
+      "--get-all",
+      "maintenance.repo",
+    );
+  } catch {}
+  return discover(
+    [
+      option("--workspace"),
+      homedir(),
+      ...(path.resolve(process.cwd()) ===
+      path.dirname(fileURLToPath(import.meta.url))
+        ? []
+        : [process.cwd()]),
+      ...known.map((p) => path.dirname(p)),
+      ...["Projects", "Developer", "source/repos", "Documents/GitHub"].map(
+        (d) => path.join(homedir(), d),
+      ),
+    ],
+    [...known, ...registered.trim().split(/\r?\n/).filter(Boolean)],
+  );
+}
 let initial = null;
 if (args.includes("--demo")) {
   const f = await example();
   initial = await open(f.root, true);
   initial.settings.titles = f.titles;
 } else {
-  try {
-    initial = await open(option("--repo") || process.cwd());
-  } catch (e) {
-    if (option("--repo")) throw e;
+  if (option("--repo")) initial = await open(option("--repo"));
+  else {
+    const cwd = process.cwd();
+    const launcher = path.dirname(fileURLToPath(import.meta.url));
+    if (path.relative(launcher, cwd) !== "") {
+      try {
+        initial = await open(cwd);
+      } catch {}
+    }
+    if (!initial && lastReal) {
+      try {
+        if ((await identify(lastReal.root)) === lastReal.common)
+          initial = await open(lastReal.root);
+      } catch {}
+    }
+    if (!initial) {
+      const choices = await available();
+      if (choices.length === 1) {
+        try {initial = await open(choices[0].root);}
+        catch { /* A moved or incomplete checkout leaves the picker available. */ }
+      }
+    }
   }
 }
 if (option("--titles")) {
@@ -149,6 +217,7 @@ async function load(s) {
   const data = await s.pending;
   return {
     ...data,
+    name: s.demo ? data.name : await projectName(data.root),
     demo: s.demo,
     lanes: data.lanes.map((l) => {
       const byRef = s.settings.titles[l.ref],
@@ -162,7 +231,10 @@ async function load(s) {
     }),
   };
 }
-if (initial) persist(initial);
+if (initial) {
+  persist(initial);
+  remember(initial);
+}
 const token = crypto.randomBytes(32).toString("hex");
 let authority;
 const assets = {
@@ -253,6 +325,7 @@ const server = http.createServer(async (req, res) => {
         return json({ error: "Request too large." }, 413);
     }
     const b = JSON.parse(body);
+    if (b.action === "discover") return json(await available());
     if (b.action === "init")
       return json({
         project: initial?.common,
@@ -269,6 +342,8 @@ const server = http.createServer(async (req, res) => {
       const s = await open(b.path);
       const data = await load(s);
       persist(s);
+      remember(s);
+      initial = s;
       return json(data);
     }
     const s = repoSessions.get(b.project);

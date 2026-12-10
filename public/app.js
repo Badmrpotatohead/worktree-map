@@ -51,7 +51,6 @@ let project = "",
   view = "map",
   selected = "",
   query = "",
-  projects = [],
   generation = 0,
   loading = false,
   detailsVersion = 0,
@@ -576,21 +575,42 @@ function showModal(title, html) {
     html + '<p id="modalError" class="error" role="alert"></p>';
   if (!modal.open) modal.showModal();
 }
-function openModal() {
+async function openModal() {
   showModal(
-    "Open repository",
-    '<form id="openForm"><label class="field">Repository or worktree folder<input required name="path" placeholder="Absolute folder path" autocomplete="off"></label><button class="button primary">Open repository</button></form>' +
-      projects
-        .map(
-          (p) =>
-            '<button class="recent" data-path="' +
-            esc(p) +
-            '">' +
-            esc(p) +
-            "</button>",
-        )
-        .join(""),
+    "Switch repository",
+    '<label class="field">Find a Git repository<input type="search" id="repoQuery" placeholder="Search by name or folder…" autocomplete="off"></label><div id="repoChoices" aria-live="polite">Finding local repositories…</div><details class="pathfallback"><summary>Open another folder</summary><form id="openForm"><label class="field">Repository path<input required name="path"></label><button class="button primary">Open folder</button></form></details>',
   );
+  const list = $("#repoChoices"),
+    input = $("#repoQuery");
+  input.focus();
+  try {
+    const choices = await api("discover");
+    function filter() {
+      const q = input.value.toLowerCase();
+      const matches = choices.filter((p) =>
+        (p.name + " " + p.root).toLowerCase().includes(q),
+      );
+      list.innerHTML =
+        matches
+          .map(
+            (p) =>
+              '<button class="repochoice" data-path="' +
+              esc(p.root) +
+              '">' +
+              icon("repo") +
+              "<span><strong>" +
+              esc(p.name) +
+              "</strong><small>" +
+              esc(p.root) +
+              "</small></span></button>",
+          )
+          .join("") || '<p class="quiet">No matching local repositories.</p>';
+    }
+    input.oninput = filter;
+    filter();
+  } catch (e) {
+    list.textContent = e.message;
+  }
 }
 function settings() {
   if (!data) return openModal();
@@ -760,12 +780,21 @@ async function inspect(type) {
 }
 async function openPath(p) {
   generation++;
-  const d = await api("open", { path: p });
+  const form = $("#modalBody");
+  if (form.inert) return;
+  form.inert = true;
+  $("#modalTitle").textContent = "Reading Git worktrees…";
+  let d;
+  try {
+    d = await api("open", { path: p });
+  } finally {
+    form.inert = false;
+    $("#modalTitle").textContent = "Switch repository";
+  }
   query = $("#search").value = "";
   modal.close();
   notice("");
   apply(d);
-  projects = (await api("init")).projects;
 }
 async function click(e) {
   const b = e.target.closest("button");
@@ -932,10 +961,12 @@ icons();
 render();
 try {
   const init = await api("init");
-  projects = init.projects;
   project = init.project;
-  if (project) apply(await api("snapshot"));
-  else {
+  if (project) {
+    $("#surface").innerHTML =
+      '<p class="quiet" role="status">Reading branches and worktrees…</p>';
+    apply(await api("snapshot"));
+  } else {
     live("Local");
     openModal();
   }

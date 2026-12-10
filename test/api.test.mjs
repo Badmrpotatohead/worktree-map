@@ -128,3 +128,25 @@ test("published comparison stays pinned if its tracking ref disappears", async (
     0,
   );
 });
+test("picker discovers named sibling repositories and groups linked worktrees", async () => {
+  await writeFile(path.join(root, "package.json"), '{"name":"board-game"}');
+  const clone = path.join(temp, "independent-clone");
+  await git(temp, "clone", root, clone);
+  await writeFile(path.join(clone, "package.json"), '{"name":"board-game"}');
+  await git(
+    root,
+    "worktree",
+    "add",
+    "--detach",
+    path.join(temp, "linked-board"),
+    "HEAD",
+  );
+  const { data: list } = await call("discover");
+  assert.deepEqual(
+    list
+      .filter((p) => p.name === "board-game")
+      .map((p) => path.resolve(p.root))
+      .sort(),
+    [root, clone].sort(),
+  );
+});

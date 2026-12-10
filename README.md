@@ -9,11 +9,12 @@ A local browser tool for seeing which Git work has reached your integration bran
 Install Node.js 22 or newer and Git with `git worktree list --porcelain -z` support. No npm packages or build step are required.
 
 ```sh
-node server.mjs --demo --open
-node server.mjs --repo "/absolute/path/to/project" --open
+node server.mjs --open
 ```
 
-The first command creates an example **Exotherm** project under your temporary directory with a local remote, seven real worktrees, and a stash. The second opens your own repository. Run either command on its own. Without `--open`, follow the loopback URL printed in the terminal. Stop the server with Ctrl+C. Use `--port 4100` for a bookmarkable address. On Windows a path such as `"C:\Projects\Exotherm"` is valid.
+Launch from your project to open its Git checkout, or from the app folder to resume your last real repository. Use the project switcher to search local repositories by package name or folder. The switcher checks common development folders, siblings of known projects, and Git’s global maintenance registry. Linked worktrees share a project entry. Independent clones retain their paths.
+
+Use `--workspace DIRECTORY` to discover repositories under another workspace, `--repo PATH` to open a particular checkout, and `--port 4100` for a bookmarkable address. The optional `--demo` flag creates a temporary example and preserves your saved real project. Stop the server with Ctrl+C.
 
 ## Read the map
 

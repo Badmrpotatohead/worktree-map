@@ -1256,3 +1256,40 @@ summary:focus-visible {
     font-size: 13px;
   }
 }
+#repoChoices {
+  max-height: 48vh;
+  overflow: auto;
+}
+.repochoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  padding: 9px 7px;
+  border-bottom: 1px solid var(--line);
+}
+.repochoice:hover,
+.repochoice:focus-visible {
+  background: #eaf2e5;
+}
+.repochoice svg {
+  flex-shrink: 0;
+}
+.repochoice small {
+  display: block;
+  color: var(--sub);
+  font: 11px var(--mono);
+  overflow-wrap: anywhere;
+}
+.repochoice strong {
+  overflow-wrap: anywhere;
+}
+.pathfallback {
+  margin-top: 16px;
+}
+.pathfallback summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--sub);
+}
