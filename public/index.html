@@ -10,12 +10,11 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <div class="shell">
-      <aside class="rail">
+    <header class="mast">
+      <div class="mastinner">
         <div class="brand">
           <img src="/favicon.svg" alt="" /><span>Worktree Map</span>
         </div>
-        <div class="railcap">WORKSPACE</div>
         <button id="projectButton" class="project">
           <i data-icon="repo"></i><span id="projectName">Open project</span
           ><i data-icon="chevron"></i>
@@ -24,66 +23,49 @@
           <button data-view="map" class="active">
             <i data-icon="branch"></i>Branch map</button
           ><button data-view="stashes">
-            <i data-icon="stack"></i>Stashes<span
-              id="stashCount"
-              class="navcount"
-            ></span>
+            <i data-icon="stack"></i>Stashes<span id="stashCount"></span>
           </button>
         </nav>
-        <div class="railbottom">
-          <button data-action="settings">
-            <i data-icon="settings"></i>Project settings
+        <button
+          class="mastsettings"
+          data-action="settings"
+          aria-label="Project settings"
+        >
+          <i data-icon="settings"></i>
+        </button>
+      </div>
+    </header>
+    <main class="content">
+      <div id="notice" role="status" hidden></div>
+      <div class="heading">
+        <div>
+          <div class="eyebrow" id="sectionTitle"></div>
+          <h1 id="heading">Branch map</h1>
+        </div>
+        <label class="search"
+          ><i data-icon="search"></i
+          ><input
+            id="search"
+            type="search"
+            placeholder="Find a branch or task…"
+            aria-label="Find a branch or task"
+          /><kbd>/</kbd></label
+        >
+      </div>
+      <div class="basebar">
+        <button data-action="settings" id="baseButton" class="baseref">
+          Comparison branch</button
+        ><span id="summary"></span>
+        <div class="bartools">
+          <span class="live" id="live">Connecting</span
+          ><button data-action="fetch" class="button">
+            <i data-icon="refresh"></i>Fetch
           </button>
-          <div class="local"><b></b> Local workspace</div>
         </div>
-      </aside>
-      <main>
-        <header class="bar">
-          <div class="crumb">
-            <i data-icon="repo"></i><span id="crumb">Workspace</span
-            ><span class="slash">/</span
-            ><strong id="viewName">Branch map</strong>
-          </div>
-          <div class="bartools">
-            <span class="live" id="live">Connecting</span
-            ><button data-action="fetch" class="button">
-              <i data-icon="refresh"></i>Fetch
-            </button>
-          </div>
-        </header>
-        <div class="content">
-          <div id="notice" role="status" hidden></div>
-          <div class="heading">
-            <div>
-              <div class="eyebrow" id="sectionTitle">WORKSPACE OVERVIEW</div>
-              <h1 id="heading">Branch map</h1>
-            </div>
-            <label class="search"
-              ><i data-icon="search"></i
-              ><input
-                id="search"
-                type="search"
-                placeholder="Find a branch…"
-                aria-label="Find a branch or task"
-              /><kbd>/</kbd></label
-            >
-          </div>
-          <div id="summary"></div>
-          <section class="panel">
-            <div class="panelbar">
-              <span class="paneltitle"
-                ><i data-icon="branch" id="panelIcon"></i
-                ><strong id="panelTitle">Repository graph</strong></span
-              ><button data-action="settings" class="baseref" id="baseButton">
-                Comparison branch
-              </button>
-            </div>
-            <div id="surface"></div>
-          </section>
-          <div class="footnote" id="footnote"></div>
-        </div>
-      </main>
-    </div>
+      </div>
+      <div id="surface"></div>
+      <div id="footnote" class="footnote"></div>
+    </main>
     <dialog id="drawer" aria-labelledby="drawerType">
       <div class="drawerhead">
         <span class="eyebrow" id="drawerType">BRANCH DETAILS</span

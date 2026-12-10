@@ -146,285 +146,293 @@ function color(l) {
   palette.set(key, assigned);
   return assigned;
 }
-function baseLane(l) {
-  return l.primary && l.oid === data.baseOid;
+let integratedOpen = false;
+let selectedStash = "";
+function needsAttention(lane) {
+  const w = lane.work;
+  return !!(
+    w?.error ||
+    w?.operation ||
+    w?.files.some((f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy))
+  );
+}
+function commitRail(lane) {
+  const count = lane.comparison?.ahead || 0,
+    shown = Math.min(count, 12);
+  if (!count) return "";
+  const circles = Array.from(
+    { length: shown },
+    (_, i) => '<circle cx="' + (12 + i * 8) + '" cy="9" r="2.65"/>',
+  ).join("");
+  const end = 12 + (shown - 1) * 8;
+  return (
+    '<span class="minirail" style="color:' +
+    color(lane) +
+    '" title="' +
+    count +
+    ' branch-only commits"><svg aria-hidden="true" style="width:' +
+    (end + 6) +
+    'px;height:18px"><path d="M1 15 Q6 15 8 11 Q9 9 12 9 H' +
+    end +
+    '" fill="none" stroke="currentColor" stroke-width="1.6"/><g fill="currentColor">' +
+    circles +
+    "</g></svg>" +
+    (count > shown ? "<small>+" + (count - shown) + "</small>" : "") +
+    "</span>"
+  );
+}
+function laneCard(lane, compact = false) {
+  const name = lane.title || lane.name;
+  const meta = [
+    lane.ref ? lane.name : "Detached HEAD",
+    !lane.work ? "No worktree" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const rail = commitRail(lane);
+  const status = label(lane) + localLabel(lane.work);
+  return (
+    '<button class="lane ' +
+    (compact ? "compact" : "") +
+    '" data-lane="' +
+    esc(lane.id) +
+    '" ' +
+    (compact && lane.work?.files.length ? "data-files " : "") +
+    'title="' +
+    esc(name) +
+    '"><span class="lanehead"><span class="task">' +
+    esc(name) +
+    '</span><span class="refmeta">' +
+    icon(lane.work ? "folder" : "branch") +
+    esc(meta) +
+    '</span></span><span class="decision">' +
+    rail +
+    status +
+    '<span class="inspect">' +
+    (compact && lane.work?.files.length ? "Inspect files" : "Inspect") +
+    ' <b aria-hidden="true">↗</b></span></span></button>'
+  );
+}
+function stashCard(s) {
+  return (
+    '<button class="stashrow" data-stash="' +
+    esc(s.oid) +
+    '"><span class="refmeta">' +
+    icon("stack") +
+    esc(s.ref) +
+    "</span><strong>" +
+    esc(s.message) +
+    '</strong><span class="inspect">Inspect stash ↗</span></button>'
+  );
+}
+function section(title, items, content, tone = "") {
+  return (
+    '<section class="group ' +
+    tone +
+    '"><h2>' +
+    esc(title) +
+    ' <span class="count">' +
+    items.length +
+    "</span></h2>" +
+    content +
+    "</section>"
+  );
 }
 function mapMarkup() {
-  const all = data.lanes;
-  const ordered = [...all].sort(
-    (a, b) =>
-      Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name),
-  );
-  const filtered = ordered.filter((l) =>
+  const matches = (l) =>
     (l.title + " " + l.name + " " + (l.work?.path || ""))
       .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
-  if (query && !filtered.length)
-    return '<div class="empty">No branches match “' + esc(query) + "”.</div>";
-  const aligned = filtered.find(baseLane);
-  const lines = [aligned || null, ...filtered.filter((l) => l !== aligned)];
-  if (!data.base && !all.length)
-    return '<div class="empty">This repository has no commits yet.</div>';
-  const compact = matchMedia("(max-width:760px)").matches;
-  const row = compact
-    ? 73
-    : Math.max(
-        50,
-        Math.min(
-          68,
-          Math.floor((innerHeight - 310) / Math.min(7, lines.length)),
-        ),
-      );
-  const graph = compact ? "23%" : "34%";
-  const width = Math.max(
-    40,
-    Math.round(($("#surface").clientWidth || 900) * (compact ? 0.23 : 0.34)),
-  );
-  const end = width - 12;
-  const height = row * lines.length,
-    mid = row / 2;
-  const maxBehind = Math.max(1, ...all.map((l) => l.comparison?.behind || 0));
-  const pos = (n) =>
-    n === 0
-      ? end
-      : 12 + (end - 36) * (1 - Math.log1p(n) / Math.log1p(maxBehind));
-  let svg = "",
-    nodes = "";
-  if (data.baseOid)
-    svg += '<path d="M 8 ' + mid + " H " + end + '" stroke="#375b4e"/>';
-  const rendered = lines.map((l, index) => {
-    const y = mid + index * row;
-    if (index && l) {
-      const hue = color(l);
-      const x = pos(l.comparison?.behind || 0);
-      if (l.comparison?.fork) {
-        const dx = x === end ? -8 : Math.min(10, (end - x) / 3);
-        const route =
-          "M " +
-          x +
-          " " +
-          mid +
-          " Q " +
-          (x + dx) +
-          " " +
-          mid +
-          " " +
-          (x + dx) +
-          " " +
-          (mid + 14) +
-          " V " +
-          (y - 12) +
-          " Q " +
-          (x + dx) +
-          " " +
-          y +
-          " " +
-          Math.min(end, x + dx + 12) +
-          " " +
-          y +
-          " H " +
-          end;
-        svg +=
-          '<path d="' +
-          route +
-          '" stroke="#fbfcf8" stroke-width="5"/><path d="' +
-          route +
-          '" stroke="' +
-          hue +
-          '" ' +
-          (l.comparison.ahead ? "" : 'stroke-dasharray="3 4"') +
-          "/>";
-        nodes +=
-          '<circle cx="' +
-          x +
-          '" cy="' +
-          mid +
-          '" r="3.3" fill="#fbfcf8" stroke="' +
-          hue +
-          '"/>';
-      }
-      svg += l.comparison?.ahead
-        ? '<circle cx="' +
-          end +
-          '" cy="' +
-          y +
-          '" r="5" fill="#fbfcf8" stroke="' +
-          hue +
-          '"/>'
-        : '<rect x="' +
-          (end - 4) +
-          '" y="' +
-          (y - 4) +
-          '" width="8" height="8" rx="2" fill="#fbfcf8" stroke="' +
-          hue +
-          '"/>';
-    }
-    const title = l
-      ? baseLane(l)
-        ? l.name
-        : l.title
-      : ref(data.base) || "Comparison branch";
-    const sub = l
-      ? [
-          baseLane(l) && l.ref !== data.base
-            ? ref(data.base)
-            : l.title !== l.name
-              ? l.name
-              : "",
-          l.work ? "Worktree" : l.ref ? "Branch" : "Detached",
-          !l.ref ? "Detached HEAD" : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : "Integration ref";
-    return (
-      '<button class="maprow" title="' +
-      esc(title) +
-      '" ' +
-      (l ? 'data-lane="' + esc(l.id) + '"' : 'data-action="settings"') +
-      '><span class="spacer"></span><span class="maplabel"><span class="task">' +
-      esc(title) +
-      '</span><span class="rowmeta">' +
-      (l?.work ? "<i>" + icon("folder") + "</i> " : "") +
-      esc(sub) +
-      '</span></span><span class="rowstate">' +
-      (l
-        ? label(l) + localLabel(l.work)
-        : chip(
-            data.baseOid
-              ? "Comparison tip"
-              : data.base
-                ? "Ref unavailable"
-                : "Choose ref",
-            "",
-            "target",
-          )) +
-      "</span></button>"
+      .includes(query.toLowerCase());
+  const visible = data.lanes
+    .filter(matches)
+    .sort(
+      (a, b) =>
+        (b.comparison?.ahead || 0) - (a.comparison?.ahead || 0) ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
     );
-  });
+  if (query && !visible.length)
+    return '<p class="empty">No branches match “' + esc(query) + "”.</p>";
+  const urgent = [],
+    outside = [],
+    local = [],
+    unknown = [],
+    integrated = [];
+  for (const l of visible) {
+    if (needsAttention(l)) urgent.push(l);
+    else if (l.comparison?.ahead) outside.push(l);
+    else if (l.work?.files.length) local.push(l);
+    else if (!l.comparison) unknown.push(l);
+    else integrated.push(l);
+  }
+  const cards = (items) => items.map((l) => laneCard(l)).join("");
+  const primary = [];
+  if (urgent.length)
+    primary.push(section("Needs inspection", urgent, cards(urgent), "urgent"));
+  const base = ref(data.base);
   if (data.baseOid)
-    nodes +=
-      '<circle cx="' +
-      end +
-      '" cy="' +
-      mid +
-      '" r="5.5" fill="#375b4e" stroke="#375b4e"/>';
+    primary.push(
+      section(
+        urgent.some((l) => l.comparison?.ahead)
+          ? "Other branches outside " + base
+          : "Outside " + base,
+        outside,
+        cards(outside) ||
+          (query
+            ? '<p class="quiet">No matching branches outside this ref.</p>'
+            : '<p class="quiet">' +
+              icon("check") +
+              " " +
+              (urgent.length || unknown.length
+                ? "Check branches requiring inspection."
+                : "All local branch tips are included.") +
+              "</p>"),
+        "outstanding",
+      ),
+    );
+  if (unknown.length)
+    primary.push(section("Comparison unavailable", unknown, cards(unknown)));
+  const secondary = [];
+  if (local.length)
+    secondary.push(
+      section(
+        local.every((l) => l.comparison)
+          ? "Merged with local edits"
+          : "Local edits to inspect",
+        local,
+        local.map((l) => laneCard(l, true)).join(""),
+        "localwork",
+      ),
+    );
+  if (!query && data.stashes.length)
+    secondary.push(
+      section(
+        "Saved stashes",
+        data.stashes,
+        data.stashes.slice(0, 3).map(stashCard).join("") +
+          (data.stashes.length > 3
+            ? '<button class="more" data-view="stashes">View all ' +
+              data.stashes.length +
+              " stashes →</button>"
+            : ""),
+        "saved",
+      ),
+    );
+  const folded = integrated.length
+    ? '<details class="integrated" ' +
+      (integratedOpen || query ? "open" : "") +
+      "><summary>" +
+      icon("check") +
+      '<strong>Clean &amp; integrated</strong><span class="count">' +
+      integrated.length +
+      "</span>" +
+      icon("chevron") +
+      "</summary>" +
+      integrated.map((l) => laneCard(l, true)).join("") +
+      "</details>"
+    : "";
+  if (!visible.length && !data.baseOid && !data.stashes.length)
+    return '<p class="empty">No branch tips or local changes yet.</p>';
   return (
-    '<div class="map" style="--graph:' +
-    graph +
-    ";--row:" +
-    row +
-    'px"><svg class="lineart" viewBox="0 0 ' +
-    width +
-    " " +
-    height +
-    '" preserveAspectRatio="none" aria-label="Branch comparison schematic"><g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-    svg +
-    nodes +
-    "</g></svg>" +
-    rendered.join("") +
+    '<div class="board ' +
+    (secondary.length ? "" : "single") +
+    '"><div class="primarygroups">' +
+    primary.join("") +
+    "</div>" +
+    (secondary.length
+      ? '<div class="secondarygroups">' + secondary.join("") + "</div>"
+      : "") +
+    folded +
     "</div>"
   );
 }
 function render() {
   const isMap = view === "map";
-  for (const el of document.querySelectorAll("[data-view]")) {
+  for (const el of document.querySelectorAll("nav [data-view]")) {
     el.classList.toggle("active", el.dataset.view === view);
     el.setAttribute(
       "aria-current",
       el.dataset.view === view ? "page" : "false",
     );
   }
-  $("#heading").textContent = $("#viewName").textContent = isMap
-    ? "Branch map"
-    : "Stashes";
-  $("#sectionTitle").textContent = data ? data.name : "Local workspace";
-  $("#panelTitle").textContent = isMap
-    ? "Branch topology"
-    : "Repository stashes";
-  $("#panelIcon").innerHTML = icon(isMap ? "branch" : "stack");
+  $("#heading").textContent = isMap ? "Branch map" : "Stashes";
+  $("#sectionTitle").textContent = data?.name || "Local workspace";
   $(".search").hidden = !isMap || !data;
   if (!data) {
-    $("#summary").innerHTML = "";
     $("#surface").innerHTML =
       '<div class="empty">Choose a local Git repository to see its branches and worktrees.<button class="button primary" data-action="open">Open repository</button></div>';
     return;
   }
-  $("#projectName").textContent = $("#crumb").textContent = data.name;
+  $("#projectName").textContent = data.name;
   $("#stashCount").textContent = data.stashes.length;
   $("#baseButton").innerHTML =
-    icon("target") + esc(ref(data.base) || "Choose ref");
-  const stats = [
-    [
-      new Set(data.lanes.filter((l) => l.ref).map((l) => l.ref)).size,
-      "branches",
-      "branch",
-    ],
-    [data.lanes.filter((l) => l.work).length, "worktrees", "folder"],
-    [
-      new Set(
-        data.lanes.filter((l) => l.comparison?.ahead).map((l) => l.ref || l.id),
-      ).size,
-      "branches outside " + (ref(data.base) || "base"),
-      "outside",
-    ],
-  ];
-  $("#summary").innerHTML =
-    '<div class="metrics">' +
-    stats
-      .filter(([, , iconName]) => iconName !== "outside" || data.baseOid)
-      .map(
-        ([n, t, i]) =>
-          '<span class="stat ' +
-          (i === "outside" ? "out" : "") +
-          '"><i>' +
-          icon(i) +
-          "</i><strong>" +
-          n +
-          "</strong>" +
-          esc(t) +
-          "</span>",
-      )
-      .join("") +
-    "</div>";
+    icon("target") +
+    "<span>Comparing with <strong>" +
+    esc(ref(data.base) || "Choose ref") +
+    "</strong></span>" +
+    icon("chevron");
+  if (!data.baseOid && data.base)
+    $("#baseButton").insertAdjacentHTML(
+      "beforeend",
+      chip("Unavailable", "bad"),
+    );
+  const outstanding = new Set(
+    data.lanes.filter((l) => l.comparison?.ahead).map((l) => l.ref || l.id),
+  ).size;
+  const primary = data.lanes.find((l) => l.primary);
+  const counts = data.baseOid
+    ? outstanding +
+      " " +
+      (outstanding === 1 ? "branch" : "branches") +
+      " outside"
+    : "Comparison unavailable";
+  const aligned = primary?.oid && primary.oid === data.baseOid;
+  $("#summary").textContent = [
+    counts,
+    aligned && primary.ref !== data.base
+      ? "Local " + primary.name + " aligned"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   $("#surface").innerHTML = isMap
     ? mapMarkup()
-    : data.stashes.length
-      ? data.stashes
-          .map(
-            (s) =>
-              '<button class="stashrow" data-stash="' +
-              s.oid +
-              '">' +
-              icon("stack") +
-              "<span>" +
-              esc(s.message) +
-              "</span><small>" +
-              esc(s.ref) +
-              "</small></button>",
-          )
-          .join("")
-      : '<div class="empty">No stashes saved in this repository.</div>';
+    : section(
+        "Repository stashes",
+        data.stashes,
+        data.stashes.map(stashCard).join("") ||
+          '<p class="quiet">No stashes saved.</p>',
+      );
   const age = data.fetched
     ? Math.max(0, Math.floor((Date.now() - data.fetched) / 60000))
     : null;
-  $("#footnote").innerHTML =
-    '<span class="legend"><span>━━ Branch history</span><span>┄┄ Ref at existing commit</span></span><span>' +
-    esc(
-      age === null
-        ? "No fetch recorded"
-        : "Repository fetch · " +
-            (age < 1
-              ? "just now"
-              : age < 60
-                ? age + " min ago"
-                : Math.floor(age / 60) + " h ago"),
-    ) +
-    "</span>";
+  $("#footnote").textContent =
+    age === null
+      ? "No fetch recorded"
+      : "Repository fetch · " +
+        (age < 1
+          ? "just now"
+          : age < 60
+            ? age + " min ago"
+            : Math.floor(age / 60) + " h ago");
 }
+document.addEventListener(
+  "toggle",
+  (e) => {
+    if (e.target.matches(".integrated") && e.target.isConnected && !query)
+      integratedOpen = e.target.open;
+  },
+  true,
+);
 function apply(d) {
-  const focused = document.activeElement?.dataset.lane;
+  const focused = document.activeElement;
+  const focusKey = focused?.dataset.stash || focused?.dataset.lane;
+  const focusSelector = focused?.dataset.stash ? "[data-stash]" : "[data-lane]";
+  const summaryFocused = focused?.matches(".integrated summary");
+  if (project !== d.common) {
+    integratedOpen = false;
+    query = $("#search").value = "";
+  }
   project = d.common;
   data = d;
   stale = false;
@@ -438,10 +446,19 @@ function apply(d) {
     events.onmessage = refresh;
     eventProject = project;
   }
-  if (focused && !drawer.open && !modal.open)
-    [...document.querySelectorAll("[data-lane]")]
-      .find((b) => b.dataset.lane === focused)
-      ?.focus({ preventScroll: true });
+  if (!drawer.open && !modal.open) {
+    const next = summaryFocused
+      ? $(".integrated summary")
+      : focusKey &&
+        [...document.querySelectorAll(focusSelector)].find(
+          (b) => (b.dataset.stash || b.dataset.lane) === focusKey,
+        );
+    if (next) {
+      const disclosure = next.closest("details");
+      if (disclosure && !summaryFocused) disclosure.open = true;
+      next.focus({ preventScroll: true });
+    }
+  }
 }
 function fail(e) {
   notice(e.message);
@@ -564,7 +581,7 @@ function laneDetails(id) {
               : "upstream unavailable")
         : "No upstream configured",
     ) +
-    '</p></section><section class="detailsection"><h3>Worktree</h3><p class="path">' +
+    '</p></section><section class="detailsection" id="worktreeSection" tabindex="-1"><h3>Worktree</h3><p class="path">' +
     esc(w?.path || "Branch has no checked-out folder.") +
     "</p>" +
     (w
@@ -686,6 +703,7 @@ async function click(e) {
   }
   if (b.dataset.lane) {
     laneDetails(b.dataset.lane);
+    if (b.hasAttribute("data-files")) $("#worktreeSection")?.focus();
     return;
   }
   if (b.dataset.detail) {
@@ -698,6 +716,7 @@ async function click(e) {
   }
   if (b.dataset.stash) {
     selected = "";
+    selectedStash = b.dataset.stash;
     const v = ++detailsVersion;
     $("#drawerType").textContent = "STASH DETAILS";
     $("#drawerBody").innerHTML =
@@ -801,12 +820,20 @@ drawer.addEventListener("close", () => {
   const prior = [...document.querySelectorAll("[data-lane]")].find(
     (b) => b.dataset.lane === selected,
   );
-  prior?.focus();
+  const target = selectedStash
+    ? [...document.querySelectorAll("[data-stash]")].find(
+        (b) => b.dataset.stash === selectedStash,
+      )
+    : prior;
+  if (target) {
+    const disclose = target.closest("details");
+    if (disclose) disclose.open = true;
+    target.focus();
+  }
+  selectedStash = "";
   selected = "";
 });
-window.addEventListener("resize", () => {
-  if (data) render();
-});
+
 icons();
 render();
 try {
