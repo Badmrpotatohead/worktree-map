@@ -820,3 +820,211 @@ summary:focus-visible {
     white-space: nowrap;
   }
 }
+.atlas {
+  border: 1px solid #c2cec3;
+  border-radius: 10px;
+  background: #fbfcf7;
+  overflow: hidden;
+}
+.atlashead,
+.mapkey {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 18px;
+  background: #edf1e8;
+  border-bottom: 1px solid #cad5c9;
+}
+.atlashead strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+}
+.atlashead svg {
+  width: 18px;
+  height: 18px;
+}
+.foldtoggle {
+  font-size: 12px;
+  border: 1px solid #b9c9b9;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: #fafcf6;
+}
+.canvas {
+  position: relative;
+  background-image: radial-gradient(#c0cdc081 0.85px, transparent 0.95px);
+  background-size: 15px 15px;
+}
+.routes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.routes path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trunk {
+  stroke: #304e40;
+  stroke-width: 4;
+}
+.route {
+  stroke-width: 3;
+}
+.routeground {
+  stroke: #fbfcf7;
+  stroke-width: 7;
+}
+.refleader {
+  stroke-dasharray: 4 5;
+  stroke-width: 2;
+}
+.junction,
+.tipring {
+  stroke-width: 2;
+  fill: #fbfcf7;
+}
+.tipring {
+  fill: none;
+}
+.mainpin {
+  fill: #304e40;
+  stroke: #fbfcf7;
+  stroke-width: 2;
+}
+.overflowdots {
+  font: 11px var(--mono);
+  fill: #48544d;
+}
+.tiplabel {
+  position: absolute;
+  transform: translateY(-50%);
+  text-align: left;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: #fbfcf7ed;
+}
+.tiplabel:hover,
+.tiplabel:focus-visible {
+  background: #eaf1e6;
+}
+.tiplabel .task {
+  font-size: 17px;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+.tipmeta,
+.tipstatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tipmeta {
+  font: 11px var(--mono);
+  color: var(--sub);
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+  display: block;
+}
+.tipmeta svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.tipstatus .inspect {
+  font-size: 11px;
+}
+.maintip .task {
+  color: #284534;
+  font-family: var(--mono);
+}
+.mapkey {
+  justify-content: flex-start;
+  border-top: 1px solid #d5ddd1;
+  border-bottom: 0;
+  background: #f4f6ef;
+  color: var(--sub);
+  font: 11px var(--mono);
+  gap: 18px;
+}
+.atlas + .saved {
+  margin-top: 14px;
+}
+.atlas + .saved .stashrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  flex-wrap: wrap;
+}
+.atlas + .saved h2 {
+  font-size: 14px;
+  padding: 8px 18px;
+}
+.atlas + .saved .stashrow strong {
+  font-size: 14px;
+}
+.tiplabel .chip,
+.tiplabel .filecount {
+  line-height: 1.1;
+}
+.tiplabel .inspect {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .tiplabel .task {
+    font-size: 15px;
+  }
+  .tiplabel .tipstatus {
+    gap: 3px;
+  }
+  .tipmeta {
+    font-size: 10px;
+  }
+  .tiplabel .chip,
+  .tiplabel .filecount {
+    font-size: 10px;
+  }
+  .atlashead,
+  .mapkey {
+    padding-inline: 10px;
+  }
+  .atlashead strong {
+    font-size: 14px;
+  }
+}
+.tiplabel .task {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.tipmeta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tipstatus .chip {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tipstatus .chip i {
+  vertical-align: -2px;
+  margin-right: 3px;
+}
+.tiplabel .filecount {
+  max-width: 100%;
+}
+.mapkey {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
