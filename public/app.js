@@ -156,6 +156,87 @@ function badges(lane) {
     )
     .join("");
 }
+const attentionDefaults = { range: "recent", kind: "named", state: "work" };
+let filters = { ...attentionDefaults },
+  mutedView = false;
+const filterChoices = {
+  range: [
+    ["recent", "Today + yesterday"],
+    ["week", "Past 7 days"],
+    ["all", "All time"],
+  ],
+  kind: [
+    ["named", "Named branches"],
+    ["detached", "Detached only"],
+    ["all", "All checkouts & branches"],
+  ],
+  state: [
+    ["work", "Unmerged or edited"],
+    ["commits", "Unmerged commits"],
+    ["edits", "Tracked edits"],
+    ["all", "Any state"],
+  ],
+};
+function activityTime(lane) {
+  return Math.max(
+    data.commitTimes?.[lane.oid] || 0,
+    (lane.work?.editedAt || 0) / 1000,
+  );
+}
+function passesFilters(lane, cutoff) {
+  if (
+    lane.muted ||
+    (filters.kind === "named" && !lane.ref) ||
+    (filters.kind === "detached" && lane.ref)
+  )
+    return false;
+
+  const commits = !!lane.comparison?.ahead;
+  const edits = tracked(lane).length > 0;
+  const urgent =
+    lane.work?.operation ||
+    lane.work?.error ||
+    lane.work?.files.some(
+      (f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy),
+    );
+  const recentCommits =
+    commits && (data.commitTimes?.[lane.oid] || 0) >= cutoff;
+  const recentEdits =
+    edits && (lane.work?.editAgeUnknown || lane.work.editedAt / 1000 >= cutoff);
+  if (filters.state === "commits") return recentCommits;
+  if (filters.state === "edits") return recentEdits;
+  if (filters.state === "work") return urgent || recentCommits || recentEdits;
+  return urgent || recentEdits || activityTime(lane) >= cutoff;
+}
+function quickFilters() {
+  return (
+    '<div class="quickfilters">' +
+    Object.entries(filterChoices)
+      .map(
+        ([k, choices]) =>
+          "<label>" +
+          { range: "Activity", kind: "Type", state: "Status" }[k] +
+          '<select data-filter="' +
+          k +
+          '">' +
+          choices
+            .map(
+              ([value, label]) =>
+                '<option value="' +
+                value +
+                '" ' +
+                (filters[k] === value ? "selected" : "") +
+                ">" +
+                label +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
 function mapMarkup() {
   const base = data.lanes.find(
     (l) => l.primary && l.oid && l.oid === data.baseOid,
@@ -166,14 +247,36 @@ function mapMarkup() {
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase());
-  const archived = others.filter(archiveLane);
+
+  const muted = others.filter((l) => l.muted);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (filters.range === "week" ? 6 : 1));
+  const cutoff = filters.range === "all" ? 0 : +start / 1000;
+  const isDefault = Object.keys(filters).every(
+    (k) => filters[k] === attentionDefaults[k],
+  );
+  const searching = !!query.trim();
   const visible = others
-    .filter((l) => matches(l) && (query.trim() || !archiveLane(l)))
+    .filter(
+      (l) =>
+        matches(l) &&
+        (searching || (mutedView ? l.muted : passesFilters(l, cutoff))),
+    )
     .sort(
-      (a, b) =>
-        (data.commitTimes?.[a.oid] || 0) - (data.commitTimes?.[b.oid] || 0) ||
-        a.id.localeCompare(b.id),
+      (a, b) => activityTime(a) - activityTime(b) || a.id.localeCompare(b.id),
     );
+  const shown = new Set(visible.map((l) => l.ref || l.id));
+  const archived = others.filter(
+    (l) => !l.muted && !shown.has(l.ref || l.id) && archiveLane(l),
+  );
+  const hiddenUnmerged = new Set(
+    others
+      .filter(
+        (l) => !l.muted && l.comparison?.ahead && !shown.has(l.ref || l.id),
+      )
+      .map((l) => l.ref || l.id),
+  ).size;
   const button = (l, main = false) => {
     const title = main ? l.name : humanTitle(l);
     const issue =
@@ -199,6 +302,7 @@ function mapMarkup() {
     return (
       '<button class="station ' +
       tone +
+      (!l.ref ? " scratch" : "") +
       '" data-lane="' +
       esc(l.id) +
       '" title="' +
@@ -208,6 +312,11 @@ function mapMarkup() {
           l.name,
           data.commitTimes?.[l.oid] &&
             new Date(data.commitTimes[l.oid] * 1000).toLocaleDateString(),
+          l.work?.editedAt
+            ? "Tracked file modified " +
+              new Date(l.work.editedAt).toLocaleDateString()
+            : "",
+          l.work?.editAgeUnknown ? "Edit age uncertain" : "",
           issue,
         ]
           .filter(Boolean)
@@ -217,6 +326,7 @@ function mapMarkup() {
       esc(title) +
       "</strong><span>" +
       badges(l) +
+      (l.muted ? '<small class="mutetag">Muted</small>' : "") +
       (issue ? '<small class="metric">' + esc(issue) + "</small>" : "") +
       "</span></span></button>"
     );
@@ -257,8 +367,53 @@ function mapMarkup() {
   return (
     '<section class="network"><header class="networkhead"><strong>' +
     icon("branch") +
-    "Branch activity</strong><span>Latest commit · grouped by age</span></header>" +
-    archive +
+    (searching
+      ? "Search results"
+      : mutedView
+        ? "Muted work"
+        : isDefault
+          ? "Needs attention"
+          : "Filtered activity") +
+    "</strong><span>" +
+    visible.length +
+    " " +
+    (visible.length === 1 ? "tip" : "tips") +
+    " + comparison · " +
+    (searching ? "Searching all work" : "Latest activity") +
+    "</span></header>" +
+    (!searching && !mutedView ? quickFilters() : "") +
+    (!searching
+      ? '<div class="scopeactions"><button class="scopebutton" data-action="attention" aria-pressed="' +
+        (isDefault && !mutedView) +
+        '">Needs attention</button><button class="scopebutton" data-action="allwork" aria-pressed="' +
+        (!mutedView && Object.values(filters).every((v) => v === "all")) +
+        '">All work</button>' +
+        (muted.length
+          ? '<button class="scopebutton" data-action="muted" aria-pressed="' +
+            mutedView +
+            '">Muted · ' +
+            muted.length +
+            "</button>"
+          : "") +
+        "</div>"
+      : "") +
+    (!searching && hiddenUnmerged && !mutedView
+      ? '<button class="outsidefilters" data-action="outsidefilters">' +
+        hiddenUnmerged +
+        " unmerged " +
+        (hiddenUnmerged === 1 ? "branch" : "branches") +
+        " outside this view →</button>"
+      : "") +
+    (!mutedView && !Object.values(filters).every((v) => v === "all")
+      ? archive
+      : "") +
+    (!visible.length && !searching
+      ? '<p class="filterempty">' +
+        (mutedView
+          ? "No muted work."
+          : "No additional branches match these filters.") +
+        "</p>"
+      : "") +
     '<div class="mapscroll"><div class="railmap"><svg class="tracks" aria-hidden="true"></svg>' +
     visible.map((l) => button(l)).join("") +
     (base
@@ -313,7 +468,7 @@ function drawRoutes() {
   for (const el of map.querySelectorAll(".station")) {
     const lane = data.lanes.find((l) => l.id === el.dataset.lane);
     const main = el.classList.contains("trunk"),
-      time = data.commitTimes?.[main ? data.baseOid : lane?.oid];
+      time = main ? data.commitTimes?.[data.baseOid] : activityTime(lane);
     const x = xAt(time),
       back = x > width * 0.55;
     el.classList.toggle("back", back);
@@ -380,6 +535,7 @@ function drawRoutes() {
     lines.push(
       '<path class="route ' +
         [...el.classList][1] +
+        (el.classList.contains("scratch") ? " scratch" : "") +
         '" d="M' +
         fork +
         " " +
@@ -518,7 +674,9 @@ async function openCommit(oid) {
     if (v === detailsVersion) $("#commitPatch").textContent = e.message;
   }
 }
+let mapDay = "";
 function render() {
+  mapDay = new Date().toDateString();
   const isMap = view === "map";
   const previousPan = $(".mapscroll")?.scrollLeft;
   for (const el of document.querySelectorAll("nav [data-view]")) {
@@ -569,7 +727,14 @@ function render() {
     counts,
     aligned && primary.ref !== data.base
       ? "Local " + primary.name + " aligned"
-      : "",
+      : primary?.comparison?.behind
+        ? "Local " +
+          primary.name +
+          " is " +
+          primary.comparison.behind +
+          " behind " +
+          ref(data.base)
+        : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -610,6 +775,8 @@ function apply(d) {
   const summaryFocused = focused?.matches(".foldtoggle");
   if (project !== d.common) {
     integratedOpen = false;
+    filters = { ...attentionDefaults };
+    mutedView = false;
     historyRef = "";
     query = $("#search").value = "";
   }
@@ -627,12 +794,16 @@ function apply(d) {
     eventProject = project;
   }
   if (!drawer.open && !modal.open) {
-    const next = summaryFocused
-      ? $(".foldtoggle")
-      : focusKey &&
-        [...document.querySelectorAll(focusSelector)].find(
-          (b) => (b.dataset.stash || b.dataset.lane) === focusKey,
-        );
+    const next = focused?.dataset.filter
+      ? $('[data-filter="' + focused.dataset.filter + '"]')
+      : focused?.classList.contains("scopebutton")
+        ? $('[data-action="' + focused.dataset.action + '"]')
+        : summaryFocused
+          ? $(".foldtoggle")
+          : focusKey &&
+            [...document.querySelectorAll(focusSelector)].find(
+              (b) => (b.dataset.stash || b.dataset.lane) === focusKey,
+            );
     if (next) {
       const disclosure = next.closest("details");
       if (disclosure && !summaryFocused) disclosure.open = true;
@@ -653,7 +824,11 @@ async function refresh() {
     const d = await api("snapshot");
     if (version === generation) {
       const changed = JSON.stringify(d) !== JSON.stringify(data);
-      if (changed || stale) {
+      if (
+        changed ||
+        stale ||
+        (view === "map" && mapDay !== new Date().toDateString())
+      ) {
         if (stale) notice("");
         const before = data?.lanes.find((l) => l.id === selected);
         const after = d.lanes.find((l) => l.id === selected);
@@ -762,6 +937,11 @@ function laneDetails(id) {
     esc(l.oid?.slice(0, 9) || "unborn") +
     "</div>" +
     label(l) +
+    (!l.primary
+      ? '<p><button class="button" data-action="muteLane">' +
+        (l.muted ? "Unmute on map" : "Mute on map") +
+        "</button></p>"
+      : "") +
     '<section class="detailsection"><h3>Compared with ' +
     esc(ref(data.base) || "unavailable ref") +
     "</h3>" +
@@ -961,6 +1141,40 @@ async function click(e) {
     case "reloadDetails":
       laneDetails(selected);
       break;
+    case "muteLane": {
+      const lane = data.lanes.find((l) => l.id === selected);
+      if (!lane) return;
+      const currentProject = project;
+      const result = await api("mute", {
+        key: lane.ref || lane.id,
+        value: !lane.muted,
+      });
+      if (currentProject !== project) return;
+      apply(result);
+      laneDetails(lane.id);
+      $('[data-action="muteLane"]').focus();
+      return;
+    }
+    case "outsidefilters":
+      filters = { range: "all", kind: "all", state: "commits" };
+      mutedView = false;
+      integratedOpen = false;
+      query = $("#search").value = "";
+      render();
+      $('[data-filter="state"]').focus();
+      return;
+    case "attention":
+    case "allwork":
+    case "muted":
+      mutedView = b.dataset.action === "muted";
+      filters =
+        b.dataset.action === "allwork"
+          ? { range: "all", kind: "all", state: "all" }
+          : { ...attentionDefaults };
+      integratedOpen = false;
+      render();
+      $('[data-action="' + b.dataset.action + '"]')?.focus();
+      return;
     case "integrated":
       integratedOpen = !integratedOpen;
       render();
@@ -1016,6 +1230,14 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.dataset.filter) {
+    const key = e.target.dataset.filter;
+    filters[key] = e.target.value;
+    integratedOpen = false;
+    render();
+    $('[data-filter="' + key + '"]').focus();
+    return;
+  }
   if (e.target.id === "historyRef") {
     historyRef = e.target.value;
     await renderHistory();
@@ -1062,6 +1284,8 @@ drawer.addEventListener("close", () => {
     const disclose = target.closest("details");
     if (disclose) disclose.open = true;
     target.focus();
+  } else if (selected) {
+    ($('[data-action="muted"]') || $('[data-action="attention"]'))?.focus();
   }
   if (selectedCommit)
     document

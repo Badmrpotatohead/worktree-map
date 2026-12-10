@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { access, realpath, stat } from "node:fs/promises";
+import { access, realpath, stat, lstat } from "node:fs/promises";
 import path from "node:path";
 
 const run = promisify(execFile);
@@ -119,9 +119,21 @@ async function working(folder, common) {
         break;
       }
     }
+    const files = filesFromStatus(state);
+    const edits = files.filter((file) => file.xy !== "??");
+    const modified = await mapLimit(edits, async (file) => {
+      const entry = await lstat(path.join(location, file.path)).catch(
+        () => null,
+      );
+      return entry?.mtimeMs || 0;
+    });
     return {
       path: location,
-      files: filesFromStatus(state),
+      files,
+      editedAt: modified.reduce((latest, value) => Math.max(latest, value), 0),
+      editAgeUnknown: modified.some(
+        (value, index) => !value || edits[index].xy[0] !== " ",
+      ),
       operation,
       locked: !!folder.locked,
     };

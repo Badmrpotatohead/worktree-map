@@ -85,6 +85,18 @@ test("title metadata stays within its repo and manual overrides win", async () =
     400,
   );
 });
+test("map mute is reversible and leaves the branch tip intact", async () => {
+  await git(root, "branch", "scratch-mute");
+  const key = "refs/heads/scratch-mute";
+  const before = (await call("snapshot")).data.lanes.find((l) => l.ref === key);
+  for (const value of [true, false]) {
+    const result = await call("mute", { key, value });
+    assert.equal(result.status, 200);
+    const after = result.data.lanes.find((l) => l.ref === key);
+    assert.equal(after.muted, value);
+    assert.equal(after.oid, before.oid);
+  }
+});
 test("explicit fetch does not apply a configured refspec writing to local branches", async () => {
   await git(
     root,

@@ -1509,3 +1509,82 @@ summary:focus-visible {
   stroke-width: 2;
   stroke-dasharray: 4 6;
 }
+.quickfilters,
+.scopeactions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px 0;
+  background: #fafbf5;
+}
+.quickfilters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #546357;
+  font-size: 12px;
+}
+.quickfilters select,
+.scopebutton {
+  border: 1px solid #c8cec2;
+  background: #fffef8;
+  color: #29493e;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.scopeactions {
+  padding-bottom: 10px;
+}
+.scopebutton {
+  font-size: 12px;
+}
+.scopebutton[aria-pressed="true"] {
+  background: #264c40;
+  color: white;
+  border-color: #264c40;
+}
+.stationlabel {
+  background: #f7f9f0;
+  box-shadow: 0 0 0 3px #f7f9f0;
+}
+.station.scratch {
+  --inkroute: #738078;
+}
+.station.scratch strong {
+  color: #536258;
+  font-weight: 500;
+}
+.station.scratch i {
+  background: #f7f9f0;
+}
+.route.scratch {
+  stroke: #8c998e;
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+}
+.mutetag,
+.filterempty {
+  font-size: 12px;
+  color: #536258;
+}
+.filterempty {
+  margin: 0;
+  padding: 10px 16px;
+  background: #f5f6ed;
+}
+.quickfilters {
+  padding: 0 16px 12px;
+}
+.outsidefilters {
+  display: block;
+  padding: 6px 16px 10px;
+  font-size: 12px;
+  color: #805027;
+  background: #fafbf5;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

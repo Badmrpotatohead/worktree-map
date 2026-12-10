@@ -187,8 +187,11 @@ if (args.includes("--demo")) {
     if (!initial) {
       const choices = await available();
       if (choices.length === 1) {
-        try {initial = await open(choices[0].root);}
-        catch { /* A moved or incomplete checkout leaves the picker available. */ }
+        try {
+          initial = await open(choices[0].root);
+        } catch {
+          /* A moved or incomplete checkout leaves the picker available. */
+        }
       }
     }
   }
@@ -226,6 +229,7 @@ async function load(s) {
         byRef && byFolder && byRef !== byFolder ? "" : byRef || byFolder;
       return {
         ...l,
+        muted: !!s.settings.muted?.includes(l.ref || l.id),
         title: s.settings.overrides[l.ref || l.id] || imported || l.name,
       };
     }),
@@ -365,6 +369,19 @@ const server = http.createServer(async (req, res) => {
         )
           throw new Error("Revision changed. Reopen branch details.");
         return json({ text: await detail(s.cwd, s.last, b.id, b.type) });
+      }
+      case "mute": {
+        if (
+          typeof b.value !== "boolean" ||
+          !s.last?.lanes.some((l) => !l.primary && (l.ref || l.id) === b.key)
+        )
+          throw new Error("Choose a branch or scratch checkout to mute.");
+        const muted = new Set(s.settings.muted || []);
+        if (b.value) muted.add(b.key);
+        else muted.delete(b.key);
+        s.settings.muted = [...muted];
+        persist(s);
+        break;
       }
       case "title":
         if (

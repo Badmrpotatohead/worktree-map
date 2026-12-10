@@ -78,6 +78,8 @@ test("staging and undoing the working copy still produces two independent diffs"
   const snap = await snapshot(f.root);
   const b = snap.lanes.find((l) => l.id === board.id);
   assert.deepEqual(b.work.files, [{ xy: "MM", path: "board.txt" }]);
+  assert.ok(b.work.editedAt > 0);
+  assert.equal(b.work.editAgeUnknown, true);
   for (const type of ["staged", "unstaged"])
     assert.match(await detail(f.root, snap, b.id, type), /staged edit/);
 });
