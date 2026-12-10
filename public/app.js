@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const token = $("meta[name=token]").content;
 const paths = {
+  history: "M3 10a9 9 0 1 1 1 8M3 4v6h6m3-3v6l4 2",
   branch: "M6 5v14M6 14c0-5 11-1 11-9M4 3h4v4H4zM15 2h4v4h-4zM4 18h4v4H4z",
   repo: "M4 4h14v16H5a2 2 0 0 1 0-4h13M8 4v8",
   stack: "m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5",
@@ -156,229 +157,101 @@ function needsAttention(lane) {
     w?.files.some((f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy))
   );
 }
-// Positions describe relative topology. Only a known merge base earns a connector.
+// Cards take their natural height. Connectors are measured after layout so long
+// labels, font changes and additional worktrees cannot move a card off its lane.
 function branchCanvas(lanes, mainLane, hiddenCount) {
-  const width = Math.max(260, $("#surface").clientWidth - 2);
-  const narrow = width < 780;
-  const denseLabels =
-    lanes.some((l) => (l.title?.length || 0) > 46 || needsAttention(l)) ||
-    ref(data.base).length > 30;
-  const step = (narrow ? 124 : 94) + (denseLabels ? 28 : 0);
-  const pad = Math.ceil(step / 2) + 2;
-  const upper = Math.ceil(lanes.length / 2);
-  const mainY = pad + (narrow ? lanes.length : upper) * step;
-  const height = 2 * pad + lanes.length * step;
-  const mainX = narrow
-    ? 22
-    : Math.min(
-        Math.round(width * 0.6),
-        width - 64 - Math.min(24, (width * 0.2) / 12) * 12 - 225,
-      );
-  const forks = new Map();
-  for (const l of lanes) {
-    const c = l.comparison;
-    if (c?.fork && c.fork !== data.baseOid)
-      forks.set(c.fork, Math.max(forks.get(c.fork) || 0, c.behind));
-  }
-  const sorted = [...forks].sort(
-    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-  );
-  const forkX = new Map(
-    sorted.map(([oid], i) => [
-      oid,
-      34 + i * ((mainX * 0.5) / Math.max(1, sorted.length - 1)),
-    ]),
-  );
-  const forkY = new Map(
-    sorted.map(([oid]) => [
-      oid,
-      pad + step * lanes.findIndex((l) => l.comparison?.fork === oid) + 34,
-    ]),
-  );
-  const mainName = ref(data.base) || "Comparison unavailable";
-  let lines = "",
-    pins = "";
-  const labels = [];
-  function annotation(x, y, l, isMain = false) {
-    const title = isMain ? mainName : l.title;
-    const tag = l
-      ? label(l) + localLabel(l.work)
-      : chip(data.baseOid ? "Comparison tip" : "Unavailable");
-    const files = l?.work?.files.length && l.comparison?.ahead === 0;
-    const action = l
-      ? 'data-lane="' + esc(l.id) + '"' + (files ? " data-files" : "")
-      : 'data-action="settings"';
-    const meta = isMain
-      ? l && l.ref !== data.base
-        ? "Local " + l.name
+  function card(lane, main = false) {
+    const c = lane?.comparison,
+      count = main ? 0 : c?.ahead || 0;
+    const tone = main
+      ? "base"
+      : needsAttention(lane)
+        ? "attention"
+        : count
+          ? "outside"
+          : lane.work?.files.length
+            ? "dirty"
+            : "integrated-card";
+    const name = main ? ref(data.base) || "Comparison unavailable" : lane.title;
+    const meta = main
+      ? lane
+        ? "Local " + lane.name
         : "Integration branch"
-      : (l.ref ? l.name : "Detached HEAD") +
-        (l.comparison && !l.comparison.fork ? " · Separate history" : "");
-    return (
-      '<button class="tiplabel ' +
-      (isMain ? "maintip" : "") +
-      '" style="left:' +
-      x +
-      "px;top:" +
-      y +
-      "px;max-width:" +
-      (width - x - 6) +
-      'px" ' +
-      action +
-      ' title="' +
-      esc(title) +
-      '"><span class="task">' +
-      esc(title) +
-      '</span><span class="tipmeta">' +
-      icon(l?.work ? "folder" : "branch") +
-      esc(meta) +
-      '</span><span class="tipstatus">' +
-      tag +
-      '<span class="inspect">' +
-      (files ? "Inspect files" : "Inspect") +
-      " ↗</span></span></button>"
+      : (lane.ref ? lane.name : "Detached HEAD") +
+        (c && !c.fork ? " · Separate history" : "");
+    const inspectFiles = lane?.work?.files.length && c?.ahead === 0;
+    const anchor = main ? "" : c?.fork || "";
+    return `<div class="maplane" style="--dots:${Math.min(12, count)}">
+      <button class="tiplabel ${tone}" data-fork="${esc(anchor)}" data-count="${count}" style="--route:${main ? "#20483d" : color(lane)}"
+       ${lane ? 'data-lane="' + esc(lane.id) + '"' : 'data-action="settings"'} ${inspectFiles ? "data-files" : ""}>
+       <span class="cardglyph">${icon(main ? "target" : lane.work ? "folder" : "branch")}</span>
+       <span class="cardbody"><strong class="task">${esc(name)}</strong><span class="tipmeta">${esc(meta)}</span>
+       <span class="tipstatus">${lane ? label(lane) + localLabel(lane.work) : chip(data.baseOid ? "Comparison tip" : "Unavailable")}</span></span>
+       <span class="inspect">${inspectFiles ? "Inspect files" : "Inspect"} ↗</span></button></div>`;
+  }
+  const toggle = hiddenCount
+    ? `<button class="foldtoggle" data-action="integrated" aria-expanded="${integratedOpen}">${integratedOpen ? "Hide" : "Show"} integrated · ${hiddenCount}</button>`
+    : "";
+  return `<section class="atlas"><header class="atlashead"><strong>${icon("branch")}Branch topology</strong>${toggle}</header>
+    <div class="canvas"><svg class="routes" aria-hidden="true"></svg>${card(mainLane, true)}${lanes.map((l) => card(l)).join("")}</div>
+    <footer class="mapkey"><span>● Branch-only commit</span><span>┄ Integrated ref</span><span>Schematic spacing</span></footer></section>`;
+}
+function drawRoutes() {
+  const canvas = $(".canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const spine = rect.width < 550 ? 16 : 42;
+  const cards = [...canvas.querySelectorAll(".tiplabel")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      x: r.left - rect.left,
+      y: r.top - rect.top + r.height / 2,
+      fork: el.dataset.fork,
+      count: Number(el.dataset.count),
+      color: el.style.getPropertyValue("--route"),
+    };
+  });
+  const [main, ...lanes] = cards,
+    forks = new Map();
+  if (data.baseOid) forks.set(data.baseOid, main.y);
+  const paths = [],
+    pins = [];
+  if (data.baseOid) {
+    paths.push(
+      `<path class="trunk" d="M ${spine} ${main.y} V ${cards.at(-1).y}"/><path class="rootlink" d="M ${spine} ${main.y} H ${main.x}"/>`,
+    );
+    pins.push(`<circle class="mainpin" cx="${spine}" cy="${main.y}" r="8"/>`);
+  }
+  for (const p of lanes) {
+    const end = p.x - 2,
+      bend = Math.min(25, (end - spine) * 0.28);
+    if (p.fork) {
+      if (!forks.has(p.fork)) forks.set(p.fork, p.y - 30);
+      const y = forks.get(p.fork);
+      const route = `M ${spine} ${y} Q ${spine + bend} ${y} ${spine + bend} ${y + 15} V ${p.y - 14} Q ${spine + bend} ${p.y} ${spine + bend + 13} ${p.y} H ${end}`;
+      paths.push(
+        `<path class="routeground" d="${route}"/><path class="route ${p.count ? "" : "refleader"}" stroke="${p.color}" d="${route}"/>`,
+      );
+      if (y !== main.y)
+        pins.push(
+          `<circle class="junction" cx="${spine}" cy="${y}" r="4" stroke="${p.color}"/>`,
+        );
+    }
+    const n = Math.min(p.count, 12),
+      start = spine + bend + 14;
+    for (let i = 1; i <= n; i++)
+      pins.push(
+        `<circle class="commitdot" cx="${start + (i * (end - start)) / (n + 1)}" cy="${p.y}" r="${rect.width < 550 ? 2.4 : 4}" fill="${p.color}"/>`,
+      );
+    if (p.count > n)
+      pins.push(
+        `<text class="overflowdots" x="${end - 28}" y="${p.y - 10}">+${p.count - n}</text>`,
+      );
+    pins.push(
+      `<circle class="tipring" cx="${end}" cy="${p.y}" r="4" stroke="${p.color}"/>`,
     );
   }
-  if (data.baseOid) {
-    const spine = narrow
-      ? "M " + mainX + " 26 V " + mainY
-      : "M 12 " + mainY + " H " + mainX;
-    lines += '<path class="trunk" d="' + spine + '"/>';
-    pins +=
-      '<circle class="mainpin" cx="' + mainX + '" cy="' + mainY + '" r="7"/>';
-  }
-  labels.push([mainY, annotation(mainX + 12, mainY, mainLane, true)]);
-  for (const [i, l] of lanes.entries()) {
-    const c = l.comparison,
-      n = c?.ahead || 0,
-      shown = Math.min(12, n);
-    const tone = color(l),
-      known = !!c?.fork;
-    const trackY = narrow
-      ? pad + i * step
-      : mainY +
-        (i % 2 === 0 ? -1 : 1) *
-          (i % 2 === 0
-            ? upper - Math.floor(i / 2)
-            : Math.floor(lanes.length / 2) - Math.floor(i / 2)) *
-          step;
-    const x = narrow
-      ? mainX
-      : c?.fork === data.baseOid
-        ? mainX
-        : (forkX.get(c?.fork) ?? 30);
-    const originY =
-      narrow && c?.fork !== data.baseOid
-        ? (forkY.get(c?.fork) ?? trackY - 39)
-        : mainY;
-    const dir = Math.sign(trackY - originY);
-    const bend = narrow ? 18 : 30;
-    const start = x + bend * 2;
-    const pitch = narrow
-      ? Math.min(9, (width * 0.3) / 12)
-      : Math.min(24, (width * 0.2) / 12);
-    const tip = start + Math.max(1, shown) * pitch;
-    const tracks =
-      "M " +
-      x +
-      " " +
-      originY +
-      " C " +
-      (x + bend) +
-      " " +
-      originY +
-      " " +
-      (x + bend) +
-      " " +
-      (trackY - dir * 6) +
-      " " +
-      start +
-      " " +
-      trackY +
-      " H " +
-      tip;
-    if (known) {
-      lines +=
-        '<path class="routeground" d="' +
-        tracks +
-        '"/><path class="route ' +
-        (!n ? "refleader" : "") +
-        '" stroke="' +
-        tone +
-        '" d="' +
-        tracks +
-        '"/>';
-      pins +=
-        '<circle class="junction" cx="' +
-        x +
-        '" cy="' +
-        originY +
-        '" r="3.2" stroke="' +
-        tone +
-        '"/>';
-    }
-    for (let j = 1; j <= shown; j++) {
-      pins +=
-        '<circle class="commitdot" fill="' +
-        tone +
-        '" cx="' +
-        (start + j * pitch) +
-        '" cy="' +
-        trackY +
-        '" r="' +
-        (narrow ? 2.7 : 4) +
-        '"/>';
-    }
-    pins +=
-      '<circle class="tipring" fill="none" stroke="' +
-      tone +
-      '" cx="' +
-      tip +
-      '" cy="' +
-      trackY +
-      '" r="7"/>';
-    if (n > shown)
-      pins +=
-        '<text class="overflowdots" x="' +
-        (tip - 3) +
-        '" y="' +
-        (trackY - 10) +
-        '">+' +
-        (n - shown) +
-        "</text>";
-    const labelX = tip + 11;
-    labels.push([trackY, annotation(labelX, trackY, l)]);
-  }
-  return (
-    '<section class="atlas"><header class="atlashead"><strong>' +
-    icon("branch") +
-    "Branch topology</strong>" +
-    (hiddenCount
-      ? '<button class="foldtoggle" data-action="integrated" aria-expanded="' +
-        (integratedOpen || !!query) +
-        '">' +
-        (integratedOpen || query ? "Hide" : "Show") +
-        " integrated · " +
-        hiddenCount +
-        "</button>"
-      : "") +
-    '</header><div class="canvas" style="height:' +
-    height +
-    'px"><svg class="routes" width="' +
-    width +
-    '" height="' +
-    height +
-    '" aria-hidden="true"><g>' +
-    lines +
-    "</g><g>" +
-    pins +
-    "</g></svg>" +
-    labels
-      .sort((a, b) => a[0] - b[0])
-      .map((entry) => entry[1])
-      .join("") +
-    '</div><footer class="mapkey"><span>● Branch-only commit</span><span>┄ Integrated ref</span><span>Schematic spacing</span></footer></section>'
-  );
+  canvas.querySelector("svg").innerHTML = paths.join("") + pins.join("");
 }
 function stashCard(s) {
   return (
@@ -431,7 +304,8 @@ function mapMarkup() {
     .filter((l) => !clean(l) || query || integratedOpen)
     .sort(
       (a, b) =>
-        (b.comparison?.behind || 0) - (a.comparison?.behind || 0) ||
+        Number(needsAttention(b)) - Number(needsAttention(a)) ||
+        (b.comparison?.ahead || 0) - (a.comparison?.ahead || 0) ||
         a.name.localeCompare(b.name),
     );
   const stash = data.stashes;
@@ -447,7 +321,101 @@ function mapMarkup() {
           "saved",
         )
       : "";
-  return branchCanvas(drawn, mainLane, query ? 0 : integrated.length) + shelf;
+  const atlas = branchCanvas(drawn, mainLane, query ? 0 : integrated.length);
+  return shelf
+    ? '<div class="mapworkspace">' + atlas + shelf + "</div>"
+    : atlas;
+}
+let historyRef = "",
+  historyKey = "",
+  historyRows = [],
+  selectedCommit = "";
+function elapsed(epoch) {
+  const mins = Math.max(0, Math.floor((Date.now() / 1000 - epoch) / 60));
+  return mins < 1
+    ? "Just now"
+    : mins < 60
+      ? mins + "m ago"
+      : mins < 1440
+        ? Math.floor(mins / 60) + "h ago"
+        : Math.floor(mins / 1440) + "d ago";
+}
+async function renderHistory() {
+  if (!data.refs.includes(historyRef)) historyRef = "";
+  const key = JSON.stringify([
+    project,
+    historyRef,
+    data.refTips,
+    data.lanes.filter((l) => !l.ref).map((l) => l.oid),
+  ]);
+  if (key === historyKey && $("#commitList")) return;
+  historyKey = key;
+  const focused = document.activeElement?.dataset.commit,
+    filterFocused = document.activeElement?.id === "historyRef";
+  $("#surface").innerHTML =
+    '<section class="group history"><header class="atlashead"><strong>' +
+    icon("history") +
+    'Recent commits <span class="count">Latest 100</span></strong><label>Branch <select id="historyRef"><option value="">All branches &amp; worktrees</option>' +
+    data.refs
+      .map(
+        (r) =>
+          '<option value="' +
+          esc(r) +
+          '" ' +
+          (historyRef === r ? "selected" : "") +
+          ">" +
+          esc(ref(r)) +
+          "</option>",
+      )
+      .join("") +
+    '</select></label></header><div id="commitList" aria-live="polite">Loading history…</div></section>';
+  if (filterFocused) $("#historyRef").focus();
+  try {
+    const rows = await api("history", { ref: historyRef });
+    if (view !== "history" || key !== historyKey) return;
+    historyRows = rows;
+    $("#commitList").innerHTML = rows.length
+      ? rows
+          .map(
+            (c) =>
+              `<button class="commitrow" data-commit="${esc(c.oid)}"><code>${esc(c.oid.slice(0, 8))}</code><span><strong>${esc(c.subject || "(No subject)")}</strong><span class="commitmeta">${esc(c.author)}${c.refs.map((r) => " <em>" + esc(r) + "</em>").join("")}</span></span><small>${elapsed(c.epoch)}</small></button>`,
+          )
+          .join("")
+      : '<p class="quiet">No commits in this history yet.</p>';
+    if (focused)
+      document
+        .querySelector('[data-commit="' + CSS.escape(focused) + '"]')
+        ?.focus({ preventScroll: true });
+  } catch (e) {
+    if (key === historyKey && view === "history") {
+      $("#commitList").textContent = e.message;
+      historyKey = "";
+    }
+  }
+}
+async function openCommit(oid) {
+  const c = historyRows.find((r) => r.oid === oid);
+  if (!c) return;
+  selectedCommit = oid;
+  const v = ++detailsVersion;
+  $("#drawerType").textContent = "COMMIT DETAILS";
+  $("#drawerBody").innerHTML =
+    '<h2 class="detailtitle">' +
+    esc(c.subject || "(No subject)") +
+    '</h2><div class="ref">' +
+    esc(c.author) +
+    " · " +
+    esc(oid) +
+    '</div><section class="detailsection"><h3>' +
+    (c.merge ? "Changes from first parent" : "Changes") +
+    '</h3><div id="commitPatch">Loading diff…</div></section>';
+  drawer.showModal();
+  try {
+    const { text } = await api("commit", { oid });
+    if (v === detailsVersion) $("#commitPatch").innerHTML = patchPreview(text);
+  } catch (e) {
+    if (v === detailsVersion) $("#commitPatch").textContent = e.message;
+  }
 }
 function render() {
   const isMap = view === "map";
@@ -458,7 +426,12 @@ function render() {
       el.dataset.view === view ? "page" : "false",
     );
   }
-  $("#heading").textContent = isMap ? "Branch map" : "Stashes";
+  $("#heading").textContent = isMap
+    ? "Branch map"
+    : view === "history"
+      ? "History"
+      : "Stashes";
+  if (view !== "history") historyKey = "";
   $("#sectionTitle").textContent = data?.name || "Local workspace";
   $(".search").hidden = !isMap || !data;
   if (!data) {
@@ -498,14 +471,19 @@ function render() {
   ]
     .filter(Boolean)
     .join(" · ");
-  $("#surface").innerHTML = isMap
-    ? mapMarkup()
-    : section(
-        "Repository stashes",
-        data.stashes,
-        data.stashes.map(stashCard).join("") ||
-          '<p class="quiet">No stashes saved.</p>',
-      );
+  $("#baseButton").hidden = !isMap;
+  $("#summary").hidden = !isMap;
+  if (view === "history") void renderHistory();
+  else
+    $("#surface").innerHTML = isMap
+      ? mapMarkup()
+      : section(
+          "Repository stashes",
+          data.stashes,
+          data.stashes.map(stashCard).join("") ||
+            '<p class="quiet">No stashes saved.</p>',
+        );
+  if (isMap) drawRoutes();
   const age = data.fetched
     ? Math.max(0, Math.floor((Date.now() - data.fetched) / 60000))
     : null;
@@ -526,6 +504,7 @@ function apply(d) {
   const summaryFocused = focused?.matches(".foldtoggle");
   if (project !== d.common) {
     integratedOpen = false;
+    historyRef = "";
     query = $("#search").value = "";
   }
   project = d.common;
@@ -796,6 +775,10 @@ async function click(e) {
     render();
     return;
   }
+  if (b.dataset.commit) {
+    await openCommit(b.dataset.commit);
+    return;
+  }
   if (b.dataset.lane) {
     laneDetails(b.dataset.lane);
     if (b.hasAttribute("data-files")) $("#worktreeSection")?.focus();
@@ -888,6 +871,11 @@ document.addEventListener("submit", async (e) => {
   }
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.id === "historyRef") {
+    historyRef = e.target.value;
+    await renderHistory();
+    return;
+  }
   if (e.target.id === "importFile" && e.target.files[0])
     try {
       const file = e.target.files[0];
@@ -930,18 +918,16 @@ drawer.addEventListener("close", () => {
     if (disclose) disclose.open = true;
     target.focus();
   }
+  if (selectedCommit)
+    document
+      .querySelector('[data-commit="' + CSS.escape(selectedCommit) + '"]')
+      ?.focus();
+  selectedCommit = "";
   selectedStash = "";
   selected = "";
 });
 
-let canvasWidth = 0;
-new ResizeObserver(([entry]) => {
-  const next = Math.round(entry.contentRect.width);
-  if (next !== canvasWidth) {
-    canvasWidth = next;
-    if (data && view === "map") render();
-  }
-}).observe($("#surface"));
+new ResizeObserver(drawRoutes).observe($("#surface"));
 icons();
 render();
 try {

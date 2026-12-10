@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import { writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { example } from "../fixture.mjs";
-import { snapshot, detail, git, identify } from "../git.mjs";
+import {
+  snapshot,
+  detail,
+  git,
+  identify,
+  recentCommits,
+  commitPatch,
+} from "../git.mjs";
 
 let f, s, board;
 before(async () => {
@@ -33,6 +40,27 @@ test("separate branch reachability, remote tracking, worktree and stash state", 
     /landing.txt/,
   );
   assert.match(await detail(f.root, s, board.id, "branch"), /board.txt/);
+});
+test("history includes divergent branches, filters by ref, and opens the selected commit", async () => {
+  const all = await recentCommits(f.root, s);
+  const tree = (await git(f.root, "rev-parse", "HEAD^{tree}")).trim();
+  const later = (
+    await git(f.root, "commit-tree", tree, "-p", "HEAD", "-m", "Later commit")
+  ).trim();
+  await git(f.root, "update-ref", "refs/heads/history-probe", later);
+  assert.ok(!(await recentCommits(f.root, s)).some((c) => c.oid === later));
+  await git(f.root, "update-ref", "-d", "refs/heads/history-probe");
+  const published = await recentCommits(f.root, s, s.base);
+  const boardOnly = await recentCommits(f.root, s, board.ref);
+  assert.ok(all.some((c) => c.oid === board.oid));
+  assert.equal(boardOnly[0].oid, board.oid);
+  assert.ok(boardOnly[0].refs.includes(board.name));
+  assert.equal(published[0].oid, s.baseOid);
+  assert.ok(!published.some((c) => c.oid === board.oid));
+  assert.equal(new Set(all.map((c) => c.oid)).size, all.length);
+  assert.match(await commitPatch(f.root, board.oid), /board.txt/);
+  assert.match(await commitPatch(f.root, boardOnly.at(-1).oid), /README.md/);
+  await assert.rejects(commitPatch(f.root, "HEAD"), /Invalid commit/);
 });
 test("staging and undoing the working copy still produces two independent diffs", async () => {
   await writeFile(path.join(board.work.path, "board.txt"), "staged edit\n");

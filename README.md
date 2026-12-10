@@ -18,13 +18,17 @@ The first command creates an example **Exotherm** project under your temporary d
 ## Read the map
 
 - The **Comparing with** control shows the integration ref and lets you change it. The default prefers the default branch of origin, then familiar main or master refs. If there is no recognized default, select one in Project settings.
-- The shared canvas anchors branch tips to their merge bases on the comparison trunk. Solid colored tracks carry one dot per branch-only commit, up to twelve dots and a numeric overflow. Dashed leaders identify work already integrated. Track positions are schematic. Choose **Show integrated** to reveal clean refs on the same graph. Select a tip to inspect individual commits, files, or diffs.
+- The vertical comparison spine connects to branch cards at their merge bases. Filled amber badges show outstanding commits, plum badges show uncommitted files, and red badges flag conflicts or errors. Solid colored tracks carry one dot per branch-only commit, up to twelve dots and a numeric overflow. Dashed leaders identify work already integrated. Track positions are schematic. Choose **Show integrated** to reveal clean refs on the same graph. Select a tip to inspect individual commits, files, or diffs.
 - The amber label counts branch-only commits. Select the lane to see the count on the other side. In the example, Mechanical Health & Guard has **9 commits outside origin/main**, while origin/main has **18 commits outside the board branch**.
 - “Merged” means the comparison tip can reach the branch tip in Git history. A squash or cherry-pick can carry the same changes under different IDs. A revert can remove a feature after integration. Use the diff and history when investigating those cases.
 - A folder glyph identifies a checked-out worktree. Dirty files, conflicts, and operations have separate labels. The inspector shows staged and unstaged patches separately and lists untracked paths. Branches without a folder and detached worktrees remain visible.
 - Stashes are shared across the repository. Select one to see the changed paths in its saved snapshot.
 - Type **/** to search by title, ref, or folder. Use Tab and Enter to inspect a lane and Escape to return. If a selected branch changes while you inspect it, choose **Reload details** when ready.
 - Filesystem notifications and periodic reconciliation update the local map. **Fetch** explicitly updates the selected remote’s tracking refs. The footer shows repository-wide fetch freshness. Remote authentication uses the local Git configuration.
+
+## History
+
+Open **History** for up to 100 recent commits reachable from local branches, fetched remote-tracking branches, and detached worktrees. Choose a branch to follow its history alone. Each entry shows its subject, short ID, author, age, and any branch tips pointing to it. Select an entry to see the patch. Merge patches are relative to the first parent.
 
 ## Task titles and launchers
 

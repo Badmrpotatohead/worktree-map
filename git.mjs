@@ -6,11 +6,14 @@ import path from "node:path";
 const run = promisify(execFile);
 let active = 0;
 const queue = [];
-export async function git(cwd, ...args) {
+export function git(cwd, ...args) {
+  return runGit(cwd, args);
+}
+async function runGit(cwd, args, input) {
   if (active >= 6) await new Promise((resolve) => queue.push(resolve));
   else active++;
   try {
-    const { stdout } = await run(
+    const proc = run(
       "git",
       [
         "--no-pager",
@@ -30,7 +33,11 @@ export async function git(cwd, ...args) {
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat" },
       },
     );
-    return stdout;
+    if (input !== undefined) {
+      proc.child.stdin.on("error", () => {}); // The command's own exit error is reported below.
+      proc.child.stdin.end(input);
+    }
+    return (await proc).stdout;
   } catch (e) {
     throw Object.assign(new Error(e.stderr?.trim() || e.message), {
       exitCode: e.code,
@@ -265,6 +272,7 @@ export async function snapshot(cwd, preferred = "", retry = true) {
     base,
     baseOid,
     refs: rows.map((r) => r[0]),
+    refTips: Object.fromEntries(rows.map(([name, oid]) => [name, oid])),
     lanes,
     fetched: fetchFile?.mtimeMs || null,
     stashes: stashRaw
@@ -321,6 +329,69 @@ export async function detail(cwd, snap, id, type) {
         ? await git(cwd, "diff", ...flags, lane.comparison.fork, lane.oid, "--")
         : "";
   }
+  return value.length > 120000
+    ? value.slice(0, 120000) + "\n… preview truncated"
+    : value;
+}
+
+export async function recentCommits(cwd, snap, filter = "") {
+  if (filter && !Object.hasOwn(snap.refTips, filter))
+    throw new Error("Branch is unavailable.");
+  const detached = snap.lanes.filter((l) => !l.ref && l.oid).map((l) => l.oid);
+  if (!snap.refs.length && !detached.length) return [];
+  const revisions = filter
+    ? [snap.refTips[filter]]
+    : [...new Set([...Object.values(snap.refTips), ...detached])];
+  const raw = await runGit(
+    cwd,
+    [
+      "log",
+      "--date-order",
+      "-100",
+      "--no-color",
+      "--no-show-signature",
+      "-z",
+      "--format=%H%x00%an%x00%ct%x00%s%x00%P",
+      "--stdin",
+      "--",
+    ],
+    revisions.join("\n") + "\n",
+  );
+  const fields = raw.split("\0"),
+    commits = [];
+  const tips = new Map();
+  for (const [name, id] of Object.entries(snap.refTips)) {
+    if (!tips.has(id)) tips.set(id, []);
+    tips.get(id).push(short(name));
+  }
+  for (let i = 0; i + 4 < fields.length; i += 5) {
+    commits.push({
+      oid: fields[i],
+      author: fields[i + 1],
+      epoch: Number(fields[i + 2]),
+      subject: fields[i + 3],
+      merge: fields[i + 4].includes(" "),
+      refs: tips.get(fields[i]) || [],
+    });
+  }
+  return commits;
+}
+export async function commitPatch(cwd, oid) {
+  if (typeof oid !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid))
+    throw new Error("Invalid commit ID.");
+  const value = await git(
+    cwd,
+    "show",
+    "--format=",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-show-signature",
+    "--diff-merges=first-parent",
+    "--root",
+    oid + "^{commit}",
+    "--",
+  );
   return value.length > 120000
     ? value.slice(0, 120000) + "\n… preview truncated"
     : value;

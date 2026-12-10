@@ -12,7 +12,14 @@ import {
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { git, identify, snapshot, detail } from "./git.mjs";
+import {
+  git,
+  identify,
+  snapshot,
+  detail,
+  recentCommits,
+  commitPatch,
+} from "./git.mjs";
 import { example } from "./fixture.mjs";
 
 const args = process.argv.slice(2);
@@ -267,6 +274,11 @@ const server = http.createServer(async (req, res) => {
     const s = repoSessions.get(b.project);
     if (!s) throw new Error("Open a repository first.");
     switch (b.action) {
+      case "history":
+        if (!s.last) await load(s);
+        return json(await recentCommits(s.cwd, s.last, b.ref));
+      case "commit":
+        return json({ text: await commitPatch(s.cwd, b.oid) });
       case "snapshot":
         return json(await load(s));
       case "detail": {
