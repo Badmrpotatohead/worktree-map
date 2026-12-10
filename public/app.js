@@ -1,3 +1,4 @@
+import { openReview } from "./review.js";
 const $ = (s) => document.querySelector(s);
 const token = $("meta[name=token]").content;
 const paths = {
@@ -261,7 +262,13 @@ function mapMarkup() {
     .filter(
       (l) =>
         matches(l) &&
-        (searching || (mutedView ? l.muted : passesFilters(l, cutoff))),
+        (searching ||
+          (mutedView
+            ? l.muted
+            : (!l.muted &&
+                l.pinned &&
+                (l.comparison?.ahead !== 0 || tracked(l).length)) ||
+              passesFilters(l, cutoff))),
     )
     .sort(
       (a, b) => activityTime(a) - activityTime(b) || a.id.localeCompare(b.id),
@@ -326,6 +333,7 @@ function mapMarkup() {
       esc(title) +
       "</strong><span>" +
       badges(l) +
+      (l.pinned ? '<small class="mutetag">Watching</small>' : "") +
       (l.muted ? '<small class="mutetag">Muted</small>' : "") +
       (issue ? '<small class="metric">' + esc(issue) + "</small>" : "") +
       "</span></span></button>"
@@ -676,6 +684,7 @@ async function openCommit(oid) {
 }
 let mapDay = "";
 function render() {
+  $("#prepareReview").hidden = !data;
   mapDay = new Date().toDateString();
   const isMap = view === "map";
   const previousPan = $(".mapscroll")?.scrollLeft;
@@ -937,6 +946,9 @@ function laneDetails(id) {
     esc(l.oid?.slice(0, 9) || "unborn") +
     "</div>" +
     label(l) +
+    '<p><button class="button" data-action="pinLane">' +
+    (l.pinned ? "Stop watching" : "Watch this work") +
+    "</button></p>" +
     (!l.primary
       ? '<p><button class="button" data-action="muteLane">' +
         (l.muted ? "Unmute on map" : "Mute on map") +
@@ -1095,6 +1107,28 @@ async function openPath(p) {
 async function click(e) {
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.dataset.action === "review") {
+    const reviewProject = project;
+    return openReview({
+      data,
+      api: (action, args) => api(action, { ...args, project: reviewProject }),
+      esc,
+      showModal,
+      ref,
+      humanTitle,
+      onRecord: (receipt) => {
+        if (project === reviewProject) data.lastReview = receipt;
+      },
+    });
+  }
+  if (b.dataset.action === "pinLane") {
+    const lane = data.lanes.find((l) => l.id === selected);
+    if (!lane) return;
+    apply(await api("pin", { key: lane.ref || lane.id, value: !lane.pinned }));
+    laneDetails(lane.id);
+    $('[data-action="pinLane"]').focus();
+    return;
+  }
   if (b.dataset.view) {
     view = b.dataset.view;
     render();

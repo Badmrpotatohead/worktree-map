@@ -68,3 +68,10 @@ npm run demo
 The tests generate isolated real repositories and exercise divergent histories, working-copy states, stashes and integration. The UI uses native browser controls and an SVG branch diagram. The server binds to IPv4 loopback, validates the request host and authorizes API requests with a per-process token. Use it with local repositories you trust. Git reads local configuration, and fetching uses your configured remote transport.
 
 The app does not merge, push, prune worktrees, or start agents.
+## Prepare a review
+
+Choose **Prepare review**, select the version both reviewers should use, and add expected changes by task, commit subject, or full commit ID. The check freezes the commit IDs in that dialog. **Included** means the selected changes' affected files match the target revision. **Missing** means those files match their pre-change versions. Other file differences and ambiguous merges need verification. Uncommitted edits are outside a commit-based review.
+
+Copy the instructions to give both agents the same repository, full commit ID, and expected changes. Enter the full commit ID reported by a running build to compare it with the target. A matching identifier records what that build reports. Mark a completed review to save a project baseline. The next review lists subsequent commits with inspectable patches and flags diverging history.
+
+Use **Watch this work** in a branch inspector to keep outstanding work visible across map filters. It falls out of the watch override once integrated and clean.

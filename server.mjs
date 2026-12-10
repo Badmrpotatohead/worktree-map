@@ -22,6 +22,7 @@ import {
 } from "./git.mjs";
 import { discover, projectName } from "./discovery.mjs";
 import { example } from "./fixture.mjs";
+import { prepareReview, validOid } from "./review.mjs";
 
 const args = process.argv.slice(2);
 function option(name) {
@@ -222,6 +223,7 @@ async function load(s) {
     ...data,
     name: s.demo ? data.name : await projectName(data.root),
     demo: s.demo,
+    lastReview: s.settings.lastReview || null,
     lanes: data.lanes.map((l) => {
       const byRef = s.settings.titles[l.ref],
         byFolder = l.work && s.settings.folders?.[path.resolve(l.work.path)];
@@ -229,6 +231,7 @@ async function load(s) {
         byRef && byFolder && byRef !== byFolder ? "" : byRef || byFolder;
       return {
         ...l,
+        pinned: !!s.settings.pinned?.includes(l.ref || l.id),
         muted: !!s.settings.muted?.includes(l.ref || l.id),
         title: s.settings.overrides[l.ref || l.id] || imported || l.name,
       };
@@ -244,6 +247,7 @@ let authority;
 const assets = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/review.js": "review.js",
   "/style.css": "style.css",
   "/favicon.svg": "favicon.svg",
 };
@@ -353,6 +357,60 @@ const server = http.createServer(async (req, res) => {
     const s = repoSessions.get(b.project);
     if (!s) throw new Error("Open a repository first.");
     switch (b.action) {
+      case "review":
+        return json(
+          await prepareReview(
+            s.cwd,
+            b.target,
+            b.expected,
+            s.settings.lastReview?.target,
+          ),
+        );
+      case "recordReview": {
+        if (b.build && !validOid(b.build))
+          throw new Error("Use the full commit ID reported by the build.");
+        if (b.build && b.build !== b.target)
+          throw new Error("The running build reports a different commit.");
+        const previous = s.settings.lastReview;
+        if ((previous?.target || "") !== b.previous)
+          throw new Error(
+            "The last review changed. Prepare this review again.",
+          );
+        const result = await prepareReview(
+          s.cwd,
+          b.target,
+          b.expected,
+          previous?.target,
+        );
+        if (s.settings.lastReview !== previous)
+          throw new Error(
+            "Another review was recorded. Prepare this review again.",
+          );
+        s.settings.lastReview = {
+          target: result.target,
+          expected: result.checks.map((c) => c.oid),
+          build: b.build || "",
+        };
+        persist(s);
+        return json(s.settings.lastReview);
+      }
+      case "pin": {
+        if (
+          typeof b.value !== "boolean" ||
+          !s.last?.lanes.some((l) => (l.ref || l.id) === b.key)
+        )
+          throw new Error("Choose an available branch.");
+        const pins = new Set(s.settings.pinned || []);
+        if (b.value) pins.add(b.key);
+        else pins.delete(b.key);
+        s.settings.pinned = [...pins];
+        if (b.value)
+          s.settings.muted = (s.settings.muted || []).filter(
+            (key) => key !== b.key,
+          );
+        persist(s);
+        break;
+      }
       case "history":
         if (!s.last) await load(s);
         return json(await recentCommits(s.cwd, s.last, b.ref));
@@ -380,6 +438,10 @@ const server = http.createServer(async (req, res) => {
         if (b.value) muted.add(b.key);
         else muted.delete(b.key);
         s.settings.muted = [...muted];
+        if (b.value)
+          s.settings.pinned = (s.settings.pinned || []).filter(
+            (key) => key !== b.key,
+          );
         persist(s);
         break;
       }
