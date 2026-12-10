@@ -25,6 +25,12 @@ test("separate branch reachability, remote tracking, worktree and stash state", 
   assert.equal(s.lanes.length, 7);
   assert.equal(s.base, "refs/remotes/origin/main");
   assert.deepEqual([board.comparison.ahead, board.comparison.behind], [9, 18]);
+  for (const oid of [s.baseOid, board.oid, board.comparison.fork]) {
+    assert.equal(
+      s.commitTimes[oid],
+      Number(await git(f.root, "show", "-s", "--format=%ct", oid)),
+    );
+  }
   assert.ok(board.work.path);
   assert.equal(board.upstream, "");
   assert.equal(

@@ -1293,3 +1293,219 @@ summary:focus-visible {
   font-size: 13px;
   color: var(--sub);
 }
+.network {
+  border: 1px solid #c8cec2;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fafbf5;
+  box-shadow: 0 3px 12px #213b2810;
+}
+.networkhead,
+.mapkey {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 18px;
+  background: #f5f6ed;
+  flex-wrap: wrap;
+}
+.networkhead {
+  border-bottom: 1px solid #d4dacd;
+  justify-content: space-between;
+}
+.networkhead strong,
+.mapkey span,
+.metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.networkhead svg,
+.archive svg,
+.mapkey svg,
+.metric svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.networkhead > span,
+.mapkey,
+.archive .foldtoggle span {
+  font-size: 12px;
+  color: #526256;
+}
+.mapscroll {
+  overflow: auto;
+}
+.railmap {
+  position: relative;
+  min-width: 590px;
+  background: linear-gradient(90deg, #f2f1e8, #fafbf5 55%, #edf4e9);
+}
+.tracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tracks text {
+  font: 600 11px var(--mono);
+  fill: #53635a;
+}
+.guide {
+  stroke: #c7d0c1;
+  stroke-dasharray: 2 5;
+}
+.mainline {
+  stroke: #234f43;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.route {
+  fill: none;
+  stroke: var(--inkroute);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+.station,
+.route {
+  --inkroute: #577b71;
+}
+.station.outside,
+.route.outside {
+  --inkroute: #a85a23;
+}
+.station.dirty,
+.route.dirty {
+  --inkroute: #69529b;
+}
+.station.issue,
+.route.issue {
+  --inkroute: #ad4147;
+}
+.station.trunk {
+  --inkroute: #234f43;
+  z-index: 2;
+}
+.station {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 3px;
+  gap: 6px;
+  transform: translate(-10px, -50%);
+  text-align: left;
+  color: #23392e;
+  background: transparent;
+  border: 0;
+}
+.station.back {
+  flex-direction: row-reverse;
+  transform: translate(calc(-100% + 10px), -50%);
+  text-align: right;
+}
+.station i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  box-sizing: border-box;
+  background: var(--inkroute);
+  border: 3px solid #fffef6;
+  border-radius: 50%;
+  outline: 2px solid var(--inkroute);
+}
+.stationlabel {
+  display: grid;
+  gap: 2px;
+  max-width: 166px;
+  background: #f7f9f0f5;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.stationlabel strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+}
+.stationlabel > span {
+  display: flex;
+  gap: 4px;
+}
+.back .stationlabel > span {
+  justify-content: flex-end;
+}
+.station.trunk strong {
+  background: #234f43;
+  color: white;
+  padding: 2px 9px;
+  border-radius: 5px;
+}
+.station:hover .stationlabel,
+.station:focus-visible .stationlabel {
+  outline: 1px solid var(--inkroute);
+}
+.metric {
+  font: 600 11px var(--mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eee6d8;
+  color: #784417;
+}
+.metric.file {
+  color: #50347b;
+  background: #e9dff3;
+}
+.metric svg {
+  width: 12px;
+  height: 12px;
+}
+.mapkey {
+  border-top: 1px solid #d4dacd;
+}
+.archive {
+  margin-top: 14px;
+}
+.archive .foldtoggle {
+  padding: 8px 12px;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.archivelist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 4px;
+  padding: 12px;
+}
+.archivelist button {
+  text-align: left;
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+.archivelist .metric {
+  margin-left: 5px;
+}
+#surface {
+  min-width: 0;
+}
+
+.network .archive {
+  margin: 0;
+  padding: 0 10px;
+  background: #f5f6ed;
+  border-bottom: 1px solid #d4dacd;
+}
+.network .archivelist {
+  max-height: 32vh;
+  overflow: auto;
+}
+.tracks .mainline.missing {
+  stroke: #909990;
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+}

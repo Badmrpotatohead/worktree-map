@@ -265,7 +265,31 @@ export async function snapshot(cwd, preferred = "", retry = true) {
   const fetchFile = await stat(path.join(common, "FETCH_HEAD")).catch(
     () => null,
   );
+  const objects = new Set(
+    [
+      baseOid,
+      ...lanes.flatMap((lane) => [lane.oid, lane.comparison?.fork]),
+    ].filter(Boolean),
+  );
+  const dates = objects.size
+    ? await runGit(
+        cwd,
+        ["log", "--no-walk=unsorted", "--format=%H %ct", "--stdin"],
+        [...objects].join("\n") + "\n",
+      )
+    : "";
+  const commitTimes = Object.fromEntries(
+    dates
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [oid, seconds] = line.trim().split(" ");
+        return [oid, Number(seconds)];
+      }),
+  );
   return {
+    commitTimes,
     name: path.basename(primary),
     root: primary,
     common,

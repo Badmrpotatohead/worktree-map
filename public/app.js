@@ -104,154 +104,304 @@ function label(l) {
     "check",
   );
 }
-function localLabel(w) {
-  if (!w) return "";
-  if (w.error) return chip("Folder unavailable", "bad", "alert");
-  const trouble = w.files.some(
-    (f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy),
-  );
-  if (trouble)
-    return chip("Conflicts · " + w.files.length + " files", "bad", "alert");
-  return [
-    w.operation ? chip(w.operation, "out") : "",
-    w.files.length
-      ? '<span class="filecount">' +
-        w.files.length +
-        " changed " +
-        (w.files.length === 1 ? "file" : "files") +
-        "</span>"
-      : "",
-  ].join(" ");
-}
-const hues = ["#7969b4", "#418895", "#a9784e", "#657eaf", "#ac657e", "#619071"];
-const palette = new Map();
-function color(l) {
-  const key = JSON.stringify([project, l.ref || l.id]);
-  if (palette.has(key)) return palette.get(key);
-  const preferred =
-    hues[
-      Array.from(l.ref || l.id).reduce(
-        (h, c) => (h * 31 + c.charCodeAt(0)) >>> 0,
-        0,
-      ) % hues.length
-    ];
-  const used = new Set(
-    data.lanes.map((row) =>
-      palette.get(JSON.stringify([project, row.ref || row.id])),
-    ),
-  );
-  const assigned = used.has(preferred)
-    ? hues.find((h) => !used.has(h)) || preferred
-    : preferred;
-  palette.set(key, assigned);
-  return assigned;
-}
 let integratedOpen = false;
 let selectedStash = "";
-function needsAttention(lane) {
-  const w = lane.work;
-  return !!(
-    w?.error ||
-    w?.operation ||
-    w?.files.some((f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy))
+function tracked(lane) {
+  return lane.work?.files.filter((f) => f.xy !== "??") || [];
+}
+function humanTitle(lane) {
+  if (lane.title && lane.title !== lane.name) return lane.title;
+  if (!lane.ref && lane.oid) return "Detached · " + lane.oid.slice(0, 7);
+  const slug = lane.name
+    .replace(/^(?:refs\/heads\/)?(?:feat|feature|fix|codex|agent|chore)\//i, "")
+    .replace(/[-_/]+/g, " ")
+    .trim();
+  return slug.charAt(0).toUpperCase() + slug.slice(1);
+}
+function archiveLane(lane) {
+  if (
+    lane.primary ||
+    lane.work?.error ||
+    lane.work?.operation ||
+    tracked(lane).length
+  )
+    return false;
+  const time = data.commitTimes?.[lane.oid];
+  return (
+    /(?:^|[/-])(?:backup|preserve|archive)(?:$|[/-])/i.test(lane.name) ||
+    (time && Date.now() / 1000 - time >= 7 * 86400) ||
+    lane.comparison?.ahead === 0
   );
 }
-// Cards take their natural height. Connectors are measured after layout so long
-// labels, font changes and additional worktrees cannot move a card off its lane.
-function branchCanvas(lanes, mainLane, hiddenCount) {
-  function card(lane, main = false) {
-    const c = lane?.comparison,
-      count = main ? 0 : c?.ahead || 0;
+function badges(lane) {
+  const edits = tracked(lane).length,
+    ahead = lane.comparison?.ahead;
+  return [
+    [ahead, "outside", "unmerged commits"],
+    [edits, "file", "tracked edits"],
+  ]
+    .filter(([n]) => n)
+    .map(
+      ([n, k, t]) =>
+        '<small class="metric ' +
+        k +
+        '" aria-label="' +
+        n +
+        " " +
+        t +
+        '">' +
+        icon(k) +
+        n +
+        "</small>",
+    )
+    .join("");
+}
+function mapMarkup() {
+  const base = data.lanes.find(
+    (l) => l.primary && l.oid && l.oid === data.baseOid,
+  );
+  const others = data.lanes.filter((l) => l !== base);
+  const matches = (l) =>
+    [l.name, l.title, humanTitle(l), l.work?.path, l.ref]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+  const archived = others.filter(archiveLane);
+  const visible = others
+    .filter((l) => matches(l) && (query.trim() || !archiveLane(l)))
+    .sort(
+      (a, b) =>
+        (data.commitTimes?.[a.oid] || 0) - (data.commitTimes?.[b.oid] || 0) ||
+        a.id.localeCompare(b.id),
+    );
+  const button = (l, main = false) => {
+    const title = main ? l.name : humanTitle(l);
+    const issue =
+      l.work?.operation ||
+      (l.work?.error
+        ? "Folder unavailable"
+        : tracked(l).some(
+              (f) => f.xy.includes("U") || ["AA", "DD"].includes(f.xy),
+            )
+          ? "Conflict"
+          : !data.commitTimes?.[l.oid]
+            ? "Undated"
+            : "");
     const tone = main
-      ? "base"
-      : needsAttention(lane)
-        ? "attention"
-        : count
-          ? "outside"
-          : lane.work?.files.length
-            ? "dirty"
-            : "integrated-card";
-    const name = main ? ref(data.base) || "Comparison unavailable" : lane.title;
-    const meta = main
-      ? lane
-        ? "Local " + lane.name
-        : "Integration branch"
-      : (lane.ref ? lane.name : "Detached HEAD") +
-        (c && !c.fork ? " · Separate history" : "");
-    const inspectFiles = lane?.work?.files.length && c?.ahead === 0;
-    const anchor = main ? "" : c?.fork || "";
-    return `<div class="maplane" style="--dots:${Math.min(12, count)}">
-      <button class="tiplabel ${tone}" data-fork="${esc(anchor)}" data-count="${count}" style="--route:${main ? "#20483d" : color(lane)}"
-       ${lane ? 'data-lane="' + esc(lane.id) + '"' : 'data-action="settings"'} ${inspectFiles ? "data-files" : ""}>
-       <span class="cardglyph">${icon(main ? "target" : lane.work ? "folder" : "branch")}</span>
-       <span class="cardbody"><strong class="task">${esc(name)}</strong><span class="tipmeta">${esc(meta)}</span>
-       <span class="tipstatus">${lane ? label(lane) + localLabel(lane.work) : chip(data.baseOid ? "Comparison tip" : "Unavailable")}</span></span>
-       <span class="inspect">${inspectFiles ? "Inspect files" : "Inspect"} ↗</span></button></div>`;
-  }
-  const toggle = hiddenCount
-    ? `<button class="foldtoggle" data-action="integrated" aria-expanded="${integratedOpen}">${integratedOpen ? "Hide" : "Show"} integrated · ${hiddenCount}</button>`
-    : "";
-  return `<section class="atlas"><header class="atlashead"><strong>${icon("branch")}Branch topology</strong>${toggle}</header>
-    <div class="canvas"><svg class="routes" aria-hidden="true"></svg>${card(mainLane, true)}${lanes.map((l) => card(l)).join("")}</div>
-    <footer class="mapkey"><span>● Branch-only commit</span><span>┄ Integrated ref</span><span>Schematic spacing</span></footer></section>`;
+      ? "trunk"
+      : issue
+        ? "issue"
+        : tracked(l).length
+          ? "dirty"
+          : l.comparison?.ahead
+            ? "outside"
+            : "quiet";
+    return (
+      '<button class="station ' +
+      tone +
+      '" data-lane="' +
+      esc(l.id) +
+      '" title="' +
+      esc(
+        [
+          title,
+          l.name,
+          data.commitTimes?.[l.oid] &&
+            new Date(data.commitTimes[l.oid] * 1000).toLocaleDateString(),
+          issue,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      '"><i></i><span class="stationlabel"><strong>' +
+      esc(title) +
+      "</strong><span>" +
+      badges(l) +
+      (issue ? '<small class="metric">' + esc(issue) + "</small>" : "") +
+      "</span></span></button>"
+    );
+  };
+  const outside = archived.filter((l) => l.comparison?.ahead).length;
+  const archive =
+    !query.trim() && archived.length
+      ? '<section class="archive"><button class="foldtoggle" data-action="integrated" aria-expanded="' +
+        integratedOpen +
+        '">' +
+        icon("stack") +
+        " Archive · " +
+        archived.length +
+        " <span>" +
+        outside +
+        " with unmerged commits</span> " +
+        (integratedOpen ? "▴" : "▾") +
+        "</button>" +
+        (integratedOpen
+          ? '<div class="archivelist">' +
+            archived
+              .map(
+                (l) =>
+                  '<button data-lane="' +
+                  esc(l.id) +
+                  '" title="' +
+                  esc(l.name) +
+                  '">' +
+                  esc(humanTitle(l)) +
+                  badges(l) +
+                  "</button>",
+              )
+              .join("") +
+            "</div>"
+          : "") +
+        "</section>"
+      : "";
+  return (
+    '<section class="network"><header class="networkhead"><strong>' +
+    icon("branch") +
+    "Branch activity</strong><span>Latest commit · grouped by age</span></header>" +
+    archive +
+    '<div class="mapscroll"><div class="railmap"><svg class="tracks" aria-hidden="true"></svg>' +
+    visible.map((l) => button(l)).join("") +
+    (base
+      ? button(base, true)
+      : '<span class="station trunk"><i></i><span class="stationlabel"><strong>' +
+        esc(data.baseOid ? ref(data.base) : "Comparison unavailable") +
+        "</strong></span></span>") +
+    '</div></div><footer class="mapkey"><span>' +
+    icon("outside") +
+    "Unmerged commits</span><span>" +
+    icon("file") +
+    "Tracked edits</span></footer></section>" +
+    (query.trim() && !visible.length && !(base && matches(base))
+      ? '<p class="quiet">No matching branches.</p>'
+      : "") +
+    ""
+  );
 }
 function drawRoutes() {
-  const canvas = $(".canvas");
-  if (!canvas) return;
-  const rect = canvas.getBoundingClientRect();
-  const spine = rect.width < 550 ? 16 : 42;
-  const cards = [...canvas.querySelectorAll(".tiplabel")].map((el) => {
-    const r = el.getBoundingClientRect();
-    return {
-      x: r.left - rect.left,
-      y: r.top - rect.top + r.height / 2,
-      fork: el.dataset.fork,
-      count: Number(el.dataset.count),
-      color: el.style.getPropertyValue("--route"),
-    };
-  });
-  const [main, ...lanes] = cards,
-    forks = new Map();
-  if (data.baseOid) forks.set(data.baseOid, main.y);
-  const paths = [],
-    pins = [];
-  if (data.baseOid) {
-    paths.push(
-      `<path class="trunk" d="M ${spine} ${main.y} V ${cards.at(-1).y}"/><path class="rootlink" d="M ${spine} ${main.y} H ${main.x}"/>`,
-    );
-    pins.push(`<circle class="mainpin" cx="${spine}" cy="${main.y}" r="8"/>`);
+  const map = $(".railmap");
+  if (!map) return;
+  const width = map.clientWidth,
+    left = 40,
+    right = width - 46;
+  const now = new Date(),
+    midnight = new Date(now).setHours(0, 0, 0, 0) / 1000;
+  function dayStart(offset) {
+    const d = new Date(midnight * 1000);
+    d.setDate(d.getDate() + offset);
+    return +d / 1000;
   }
-  for (const p of lanes) {
-    const end = p.x - 2,
-      bend = Math.min(25, (end - spine) * 0.28);
-    if (p.fork) {
-      if (!forks.has(p.fork)) forks.set(p.fork, p.y - 30);
-      const y = forks.get(p.fork);
-      const route = `M ${spine} ${y} Q ${spine + bend} ${y} ${spine + bend} ${y + 15} V ${p.y - 14} Q ${spine + bend} ${p.y} ${spine + bend + 13} ${p.y} H ${end}`;
-      paths.push(
-        `<path class="routeground" d="${route}"/><path class="route ${p.count ? "" : "refleader"}" stroke="${p.color}" d="${route}"/>`,
-      );
-      if (y !== main.y)
-        pins.push(
-          `<circle class="junction" cx="${spine}" cy="${y}" r="4" stroke="${p.color}"/>`,
+  const bounds = [dayStart(-7), dayStart(-1), midnight, dayStart(1)];
+  const fractions = [0.13, 0.5, 0.7, 1];
+  const pos = (f) => left + (right - left) * f;
+  function xAt(t) {
+    if (!t || t < bounds[0]) return left;
+    for (let i = 1; i < bounds.length; i++)
+      if (t < bounds[i])
+        return pos(
+          fractions[i - 1] +
+            ((fractions[i] - fractions[i - 1]) * (t - bounds[i - 1])) /
+              (bounds[i] - bounds[i - 1]),
         );
+    return right;
+  }
+  const tiers = [],
+    nodes = [],
+    lines = [],
+    svg = map.querySelector(".tracks");
+  let upper = 1,
+    lower = 1;
+  for (const el of map.querySelectorAll(".station")) {
+    const lane = data.lanes.find((l) => l.id === el.dataset.lane);
+    const main = el.classList.contains("trunk"),
+      time = data.commitTimes?.[main ? data.baseOid : lane?.oid];
+    const x = xAt(time),
+      back = x > width * 0.55;
+    el.classList.toggle("back", back);
+    const label = el.querySelector(".stationlabel");
+    const w = label.offsetWidth + 20,
+      a = back ? x - w : x - 8,
+      b = back ? x + 8 : x + w;
+    let tier = 0;
+    if (!main) {
+      while (tiers[tier]?.some(([lo, hi]) => a < hi + 14 && b > lo - 14))
+        tier++;
+      (tiers[tier] ||= []).push([a, b]);
+      if (tier % 2) lower = Math.max(lower, (tier + 1) / 2);
+      else upper = Math.max(upper, tier / 2 + 1);
     }
-    const n = Math.min(p.count, 12),
-      start = spine + bend + 14;
-    for (let i = 1; i <= n; i++)
-      pins.push(
-        `<circle class="commitdot" cx="${start + (i * (end - start)) / (n + 1)}" cy="${p.y}" r="${rect.width < 550 ? 2.4 : 4}" fill="${p.color}"/>`,
-      );
-    if (p.count > n)
-      pins.push(
-        `<text class="overflowdots" x="${end - 28}" y="${p.y - 10}">+${p.count - n}</text>`,
-      );
-    pins.push(
-      `<circle class="tipring" cx="${end}" cy="${p.y}" r="4" stroke="${p.color}"/>`,
+    nodes.push({ el, lane, x, tier, main });
+  }
+  const gap = 58,
+    center = 64 + upper * gap,
+    height = center + lower * gap + 46;
+  map.style.height = height + "px";
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  for (const [f, title] of [
+    [0, "Older"],
+    [0.13, "Past week"],
+    [0.5, "Yesterday"],
+    [0.7, "Today"],
+  ]) {
+    const x = pos(f);
+    lines.push(
+      '<path class="guide" d="M' +
+        x +
+        " 32V" +
+        height +
+        '"/><text x="' +
+        x +
+        '" y="22">' +
+        title +
+        "</text>",
     );
   }
-  canvas.querySelector("svg").innerHTML = paths.join("") + pins.join("");
+  lines.push(
+    '<path class="mainline ' +
+      (data.baseOid ? "" : "missing") +
+      '" d="M' +
+      left +
+      " " +
+      center +
+      "H" +
+      right +
+      '"/>',
+  );
+  for (const { el, lane, x, tier, main } of nodes) {
+    const y = main
+      ? center
+      : center + (tier % 2 ? 1 : -1) * (Math.floor(tier / 2) + 1) * gap;
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    if (main || !lane?.comparison?.fork) continue;
+    const fork = xAt(data.commitTimes?.[lane.comparison.fork]);
+    const elbow = Math.min(62, Math.max(12, Math.abs(x - fork) * 0.45));
+    const bend = x >= fork ? 1 : -1;
+    const shoulder = Math.max(12, Math.min(width - 12, x - bend * elbow));
+    lines.push(
+      '<path class="route ' +
+        [...el.classList][1] +
+        '" d="M' +
+        fork +
+        " " +
+        center +
+        " C" +
+        shoulder +
+        " " +
+        center +
+        " " +
+        shoulder +
+        " " +
+        y +
+        " " +
+        x +
+        " " +
+        y +
+        '"/>',
+    );
+  }
+  svg.innerHTML = lines.join("");
 }
+
 function stashCard(s) {
   return (
     '<button class="stashrow" data-stash="' +
@@ -276,54 +426,6 @@ function section(title, items, content, tone = "") {
     content +
     "</section>"
   );
-}
-function mapMarkup() {
-  const matches = (l) =>
-    (l.title + " " + l.name + " " + (l.work?.path || ""))
-      .toLowerCase()
-      .includes(query.toLowerCase());
-  const visible = data.lanes
-    .filter(matches)
-    .sort(
-      (a, b) =>
-        (b.comparison?.ahead || 0) - (a.comparison?.ahead || 0) ||
-        a.name.localeCompare(b.name) ||
-        a.id.localeCompare(b.id),
-    );
-  if (query && !visible.length)
-    return '<p class="empty">No branches match “' + esc(query) + "”.</p>";
-  const mainLane = data.lanes.find(
-    (l) => l.primary && l.oid && l.oid === data.baseOid,
-  );
-  const others = visible.filter((l) => l !== mainLane);
-  const clean = (l) =>
-    l.comparison?.ahead === 0 && !needsAttention(l) && !l.work?.files.length;
-  const integrated = others.filter(clean);
-  const drawn = others
-    .filter((l) => !clean(l) || query || integratedOpen)
-    .sort(
-      (a, b) =>
-        Number(needsAttention(b)) - Number(needsAttention(a)) ||
-        (b.comparison?.ahead || 0) - (a.comparison?.ahead || 0) ||
-        a.name.localeCompare(b.name),
-    );
-  const stash = data.stashes;
-  const shelf =
-    !query && stash.length
-      ? section(
-          "Saved stashes",
-          stash,
-          stash.slice(0, 2).map(stashCard).join("") +
-            (stash.length > 2
-              ? '<button class="more" data-view="stashes">View all stashes →</button>'
-              : ""),
-          "saved",
-        )
-      : "";
-  const atlas = branchCanvas(drawn, mainLane, query ? 0 : integrated.length);
-  return shelf
-    ? '<div class="mapworkspace">' + atlas + shelf + "</div>"
-    : atlas;
 }
 let historyRef = "",
   historyKey = "",
@@ -418,6 +520,7 @@ async function openCommit(oid) {
 }
 function render() {
   const isMap = view === "map";
+  const previousPan = $(".mapscroll")?.scrollLeft;
   for (const el of document.querySelectorAll("nav [data-view]")) {
     el.classList.toggle("active", el.dataset.view === view);
     el.setAttribute(
@@ -482,7 +585,11 @@ function render() {
           data.stashes.map(stashCard).join("") ||
             '<p class="quiet">No stashes saved.</p>',
         );
-  if (isMap) drawRoutes();
+  if (isMap) {
+    drawRoutes();
+    const scroll = $(".mapscroll");
+    if (scroll) scroll.scrollLeft = previousPan ?? scroll.scrollWidth;
+  }
   const age = data.fetched
     ? Math.max(0, Math.floor((Date.now() - data.fetched) / 60000))
     : null;
@@ -648,7 +755,7 @@ function laneDetails(id) {
     c = l.comparison;
   $("#drawerBody").innerHTML =
     '<h2 class="detailtitle">' +
-    esc(l.title) +
+    esc(humanTitle(l)) +
     '</h2><div class="ref">' +
     esc(l.ref || "Detached HEAD") +
     " · " +
@@ -685,15 +792,14 @@ function laneDetails(id) {
             [
               w.operation,
               w.locked ? "Locked" : "",
-              w.files.length
-                ? w.files.length + " changed files"
-                : "Clean working copy",
+              tracked(l).length + " tracked edits",
+              w.files.length - tracked(l).length + " untracked files",
             ]
               .filter(Boolean)
               .join(" · "),
         ) +
         "</p>" +
-        w.files
+        tracked(l)
           .map(
             (f) =>
               '<div class="file"><code>' +
@@ -702,7 +808,17 @@ function laneDetails(id) {
               esc(f.path) +
               "</div>",
           )
-          .join("")
+          .join("") +
+        (w.files.some((f) => f.xy === "??")
+          ? "<details><summary>Untracked files (" +
+            (w.files.length - tracked(l).length) +
+            ")</summary>" +
+            w.files
+              .filter((f) => f.xy === "??")
+              .map((f) => '<div class="file">' + esc(f.path) + "</div>")
+              .join("") +
+            "</details>"
+          : "")
       : "") +
     '</section><section class="detailsection"><h3>Inspect changes</h3><div class="actions">' +
     ["branch", "commits", ...(w ? ["staged", "unstaged"] : [])]
